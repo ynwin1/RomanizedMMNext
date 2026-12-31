@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildPublicSitemap } from "@/app/lib/public-sitemap";
 import { songSeo } from "@/app/lib/song-seo";
+import { isAnonymousSeoRoute } from "@/shared/seo-public-routes";
 
 test("sitemap has only canonical bilingual song links without lyric option duplicates", () => {
   const songs = [
@@ -56,4 +57,14 @@ test("song sitemap uses genuine update timestamps on each locale without inventi
   assert.ok(songs.filter(row => row.url.includes("/SongA/")).every(row => (row.lastModified as Date)?.getTime() === when.getTime()));
   assert.ok(songs.filter(row => !row.url.includes("/SongA/")).every(row => row.lastModified === undefined));
   assert.ok(routes.filter(row => !row.url.includes("/song/")).every(row => row.lastModified === undefined));
+});
+
+test("every public sitemap URL bypasses the Clerk browser handshake", () => {
+  const routes = buildPublicSitemap(
+    [{ mmid: 202, songName: "Elysian Veil" }],
+    [{ slug: "myo-gyi" }, { slug: "bunny-phyoe" }],
+  );
+  for (const route of routes) {
+    assert.equal(isAnonymousSeoRoute(new URL(route.url).pathname), true, route.url);
+  }
 });

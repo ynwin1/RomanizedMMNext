@@ -29,8 +29,9 @@ const authenticatedMiddleware = clerkMiddleware(async (_auth, request) => {
 });
 
 export default function middleware(request: NextRequest, event: NextFetchEvent) {
-  // Public song HTML must be fetchable without Clerk's document-navigation
+  // Public page HTML must be fetchable without Clerk's document-navigation
   // handshake, even when Accept: text/html and no browser cookies are sent.
+  // The explicit route allowlist leaves admin, APIs and unknown paths unchanged.
   if (isAnonymousSeoRoute(request.nextUrl.pathname)) {
     return intlMiddleware(request);
   }
