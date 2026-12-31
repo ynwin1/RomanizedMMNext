@@ -1,3 +1,4 @@
+import { publicPageSeo } from "@/app/lib/public-page-seo";
 import React from "react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
@@ -10,10 +11,10 @@ import { artistService } from "@/modules/artists";
 import { normalizeArtistCatalogueQuery } from "@/modules/artists/application/artist-catalogue-search";
 import { loadArtistCatalogueSongs } from "./artist-catalogue.data";
 
-export const metadata: Metadata = {
-  title: "Artist Catalogue",
-  description: "A catalogue of all the artists on RomanizedMM. Find your favorite Myanmar artists here!",
-};
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+    const { locale } = await params;
+    return publicPageSeo("artists", locale);
+}
 
 export type ArtistCataloguePageProps = {
   params: Promise<{ locale: string }>;

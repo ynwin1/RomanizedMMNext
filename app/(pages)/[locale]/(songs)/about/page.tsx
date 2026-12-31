@@ -1,3 +1,4 @@
+import { publicPageSeo } from "@/app/lib/public-page-seo";
 import React from 'react';
 import {Metadata} from "next";
 import Image from 'next/image';
@@ -10,9 +11,9 @@ interface AboutPageProps {
     params: Promise<{ locale: string }>;
 }
 
-export const metadata : Metadata = {
-    title: 'About',
-    description: 'Learn about RomanizedMM and their mission to elevate Myanmar music to the world stage.',
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+    const { locale } = await params;
+    return publicPageSeo("about", locale);
 }
 
 const Page = async ({params} : AboutPageProps) => {

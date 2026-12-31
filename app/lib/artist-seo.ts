@@ -1,14 +1,18 @@
 import type { ArtistEntity } from "@/modules/artists/domain/artist.types";
 import { jsonLdScriptValue } from "@/app/lib/song-seo";
+import { metadataText } from "@/app/lib/seo-text";
 
 const ORIGIN = "https://www.romanizedmm.com";
 
 export function artistSeo(artist: ArtistEntity, locale: string) {
   const url = (lang: string) => `${ORIGIN}/${lang}/artist/${encodeURIComponent(artist.slug)}`;
   const canonical = url(locale);
-  const description = artist.biography?.trim()
-    ? `${artist.name} — ${artist.biography.trim().slice(0, 155)}`
-    : `Discover ${artist.name}, a Myanmar music artist, and explore their songs on RomanizedMM.`;
+  const isBurmese = locale === "my";
+  const bio = (isBurmese ? artist.biographyMy : artist.biography)?.trim();
+  const intro = isBurmese
+    ? `${artist.name} ၏ သီချင်းများနှင့် သီချင်းစာသားများကို ရှာဖွေဖတ်ရှုပါ။`
+    : `Explore songs and lyrics by ${artist.name}.`;
+  const description = metadataText(bio ? `${intro} ${bio}` : intro);
   const socials = artist.socials
     ? [artist.socials.facebook, artist.socials.instagram, artist.socials.youtube, artist.socials.spotify, artist.socials.appleMusic]
       .filter((value): value is string => typeof value === "string" && /^https:\/\//.test(value))
@@ -25,7 +29,7 @@ export function artistSeo(artist: ArtistEntity, locale: string) {
     ...(socials.length ? { sameAs: socials } : {}),
   };
   return {
-    title: artist.name,
+    title: isBurmese ? `${artist.name} သီချင်းများ` : `${artist.name} Songs & Lyrics`,
     description,
     canonical,
     alternateLanguages: { en: url("en"), my: url("my") },

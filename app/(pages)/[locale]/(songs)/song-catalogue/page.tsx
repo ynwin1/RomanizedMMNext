@@ -1,3 +1,4 @@
+import { publicPageSeo } from "@/app/lib/public-page-seo";
 import React from 'react'
 import SongDiscoveryTabs from "@/app/components/catalogue/SongDiscoveryTabs";
 import Link from "next/link";
@@ -10,9 +11,9 @@ import CatalogueSearch from "@/app/components/catalogue/CatalogueSearch";
 import {filterCatalogueSongs, normalizeCatalogueQuery} from "@/app/components/catalogue/catalogue-filter";
 import {songService} from "@/modules/songs";
 
-export const metadata: Metadata = {
-    title: 'Song Catalogue',
-    description: 'A catalogue of all the songs on RomanizedMM. Find the lyrics of your favorite Myanmar songs here!',
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+    const { locale } = await params;
+    return publicPageSeo("songs", locale);
 }
 
 export type SongCataloguePageProps = {
