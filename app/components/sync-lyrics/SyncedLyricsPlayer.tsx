@@ -6,6 +6,7 @@ import type { LyricsV2 } from '@/modules/songs/domain/lyrics-v2.types';
 import type { LyricTimingTrack } from '@/modules/songs/domain/lyric-timing.types';
 import { syncedEntries, activeSyncedEntry } from './timing-display';
 import LyricsSection from '../music-box/LyricsSection';
+import { normalizeLyricsMode, type LyricsMode } from './lyrics-mode';
 
 interface SyncedLyricsPlayerProps {
     timing?: { lyricsV2: LyricsV2; tracks: Record<string, LyricTimingTrack>; videoIds: string[] };
@@ -32,7 +33,7 @@ const SyncedLyricsPlayer = ({extLinks, lyrics, timing}: SyncedLyricsPlayerProps)
     const [activeLyricIndex, setActiveLyricIndex] = useState(0);
 
     const [playerVisible, setPlayerVisible] = useState(true);
-    const [selectedOption, setSelectedOption] = useState(lyrics.initialOption);
+    const [selectedOption, setSelectedOption] = useState<LyricsMode>(() => normalizeLyricsMode(lyrics.initialOption));
     const aligned = timing?.lyricsV2 && track ? syncedEntries(timing.lyricsV2, selectedOption) : null;
     const activeEntry = syncEnabled ? activeSyncedEntry(track, Math.round(currentTime * 1000)) : null;
 

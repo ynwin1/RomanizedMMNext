@@ -3,6 +3,7 @@ import SearchBar from "@/app/components/searchbar/SearchBar";
 import type {Metadata} from "next";
 import {notFound} from "next/navigation";
 import SyncedLyricsPlayer from "@/app/components/sync-lyrics/SyncedLyricsPlayer";
+import {normalizeLyricsMode} from "@/app/components/sync-lyrics/lyrics-mode";
 import Moodometer from "@/app/components/music-box/Moodometer";
 import {getTranslations, setRequestLocale} from "next-intl/server";
 import Image from '@/app/components/media/ResilientImage';
@@ -63,7 +64,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 interface SongPageProps {
     params: Promise<{locale: string, id: string, name: string}>,
-    searchParams: Promise<{ option: string }>;
+    searchParams: Promise<{ option?: string | string[] }>;
 }
 
 export const revalidate: number = 3600; // 24 hours
@@ -107,7 +108,7 @@ const DetailRow = ({ label, value }: {label: string, value: string}) => (
 
 const Page = async ({ params, searchParams }: SongPageProps) => {
     const { locale, id, name } = await params;
-    const { option = 'burmese' } = await searchParams;
+    const option = normalizeLyricsMode((await searchParams).option);
     const parsed = /^\d+$/.test(id) ? SongIdSchema.safeParse(id) : null;
     if (!parsed?.success) notFound();
 
@@ -178,7 +179,7 @@ const Page = async ({ params, searchParams }: SongPageProps) => {
             {publishedMood && <Moodometer moods={publishedMood.analysis.moods} locale={locale}/>}
     
             <section aria-label="Song lyrics and playback" id="song-lyrics" className="min-w-0">
-                <SyncedLyricsPlayer extLinks={{youtube: song.youtubeLink, spotify: song.spotifyLink, apple: song.appleMusicLink}} lyrics={{romanized: song.romanized, burmese: song.burmese, meaning: song.meaning, initialOption: option}} timing={timing} />
+                <SyncedLyricsPlayer extLinks={{youtube: song.youtubeLink, spotify: song.spotifyLink, apple: song.appleMusicLink}} lyrics={{romanized: song.romanized, burmese: song.burmese, meaning: song.meaning, initialOption: option}} timing={timing} key={song.mmid} />
             </section>
 
             {(song.requestedBy || song.songStoryEn || song.songStoryMy) && (

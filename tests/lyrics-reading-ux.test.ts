@@ -24,7 +24,11 @@ test("lyrics language choices and bounded reading controls are accessible", () =
   assert.match(source, /searchParams.get\("option"\)/);
   assert.match(source, /selectedOption === "burmese" \? null : selectedOption/);
   assert.match(source, /params.delete\("option"\)/);
-  assert.match(source, /customRenderer\(chosenLyrics\)/);
+  assert.match(source, /renderActive={customRenderer}/);
+  assert.match(source, /aria-controls={`lyrics-panel-\$\{mode\}`}/);
+  const panels = readFileSync("app/components/music-box/LyricsPanels.tsx", "utf8");
+  assert.match(panels, /LYRIC_MODES\.map\(/);
+  assert.match(panels, /hidden={!active}/);
 });
 test("only timestamped lyrics with player visible enable seeking", () => {
   const source = readFileSync("app/components/sync-lyrics/SyncedLyricsPlayer.tsx", "utf8");

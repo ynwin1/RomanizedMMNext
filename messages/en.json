@@ -13,6 +13,10 @@
     "burmese": "Burmese",
     "meaning": "Meaning",
     "lyrics": "Lyrics",
+    "romanizedHeading": "Romanized lyrics",
+    "burmeseHeading": "Burmese lyrics",
+    "meaningHeading": "English meaning",
+    "lyricsUnavailable": "This lyric format is not available yet.",
     "report": "Report/Suggestion",
     "submit": "Submit",
     "sync": "Open YouTube player for synced lyrics"
