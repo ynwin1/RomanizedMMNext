@@ -137,7 +137,9 @@ test("explicit retry still returns safe provider/quality failures", async () => 
   });
 
   const qualityResult = await qualityFailure.generateAiContent(ingestionId, {}, new FormData());
-  assert.equal(qualityResult.message, "English Meaning did not pass quality checks. Review the source lyrics, then retry.");
+  assert.match(qualityResult.message ?? "", /English Meaning did not pass validation \(generated line 1\)/);
+  assert.match(qualityResult.message ?? "", /lowercase letter/);
+  assert.match(qualityResult.message ?? "", /source was not changed/);
   assert.ok(logged instanceof GeneratedContentQualityError);
 });
 

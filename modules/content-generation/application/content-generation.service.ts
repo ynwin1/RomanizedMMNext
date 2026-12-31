@@ -10,6 +10,7 @@ import {
   InvalidGeneratedContentError,
 } from "./content-generation.error";
 import {
+  capitalizeGeneratedSentenceStarts,
   evaluateEditorialContent,
   evaluateGeneratedLines,
 } from "./content-generation-quality";
@@ -85,9 +86,13 @@ export class ContentGenerationService {
     const validatedInput = LyricGenerationInputSchema.parse(input);
     const generated = await this.provider.translateMeaning(validatedInput);
     const aligned = this.validateAlignedLines(validatedInput, generated);
-    const quality = evaluateGeneratedLines("meaning", aligned.lines);
+    // Sentence case is deterministic formatting, not a translation failure.
+    // Repair it locally before validating the English output; still reject script
+    // leakage and any alignment/blank-line failures rather than hiding bad output.
+    const normalized = { ...aligned, lines: capitalizeGeneratedSentenceStarts(aligned.lines) };
+    const quality = evaluateGeneratedLines("meaning", normalized.lines);
     if (!quality.valid) throw new GeneratedContentQualityError(quality.issues);
-    return aligned;
+    return normalized;
   }
 
   async generateEditorialMetadata(input: EditorialGenerationInput): Promise<EditorialGenerationResult> {

@@ -1,3 +1,5 @@
+import { GeneratedContentQualityError } from "@/modules/content-generation/application/content-generation.error";
+
 type LogMetadata = Record<string, string | number | boolean | null | undefined>;
 
 const DATABASE_URL = /\bmongodb(?:\+srv)?:\/\/[^\s"'<>]+/gi;
@@ -22,6 +24,15 @@ function sanitizeMetadata(metadata?: LogMetadata): LogMetadata {
 }
 
 function normalizeError(error: unknown) {
+  if (error instanceof GeneratedContentQualityError) {
+    // Log machine-readable validation diagnostics, never lyric text or issue messages.
+    return {
+      name: error.name,
+      message: sanitizeLogString(error.message),
+      qualityIssues: error.issues.slice(0, 20).map(({ code, field, lineIndex }) => ({ code, field, lineIndex })),
+      totalQualityIssues: error.issues.length,
+    };
+  }
   if (error instanceof Error) {
     return { name: error.name, message: sanitizeLogString(error.message) };
   }

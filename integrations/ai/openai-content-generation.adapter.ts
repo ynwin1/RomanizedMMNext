@@ -91,6 +91,7 @@ export class OpenAIContentGenerationAdapter implements ContentGenerationProvider
         "Preserve blank lines as blank text.",
         "Every sentence must begin with a capital letter.",
         "Preserve section labels and interjections where appropriate.",
+        "Use English and Latin-script text only. Romanize names and interjections that do not have an English equivalent; never leave Myanmar-script characters in the output.",
         "Do not romanize. Do not add commentary outside the corresponding line.",
       ].join(" "),
       input: lyricPayload(input),
