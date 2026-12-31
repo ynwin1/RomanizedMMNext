@@ -47,8 +47,19 @@ export class MoodometerService {
     this.validateId(mmid);
     const result = await this.storage.published(mmid);
     if (!result) return null;
-    const lyrics = await this.songLyrics(mmid);
-    if (!lyrics || lyricTimingFingerprint(lyrics) !== result.analysis.lyricsFingerprint) return null;
+    return this.validPublicResult(result, await this.songLyrics(mmid));
+  }
+
+  /** Validate against the persisted lyrics snapshot already loaded for the public page. */
+  async publicResultForSong(song: {mmid: number; lyricsV2?: LyricsV2}) {
+    this.validateId(song.mmid);
+    if (!song.lyricsV2) return null;
+    return this.validPublicResult(await this.storage.published(song.mmid), song.lyricsV2);
+  }
+
+  private validPublicResult(result: MoodometerRecord | null, lyrics: LyricsV2 | undefined) {
+    if (!result || result.analysis.status !== "published" || !lyrics ||
+        lyricTimingFingerprint(lyrics) !== result.analysis.lyricsFingerprint) return null;
     return result;
   }
 }

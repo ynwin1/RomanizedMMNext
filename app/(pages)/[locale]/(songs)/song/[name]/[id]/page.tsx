@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {cache} from 'react';
 import SearchBar from "@/app/components/searchbar/SearchBar";
 import type {Metadata} from "next";
 import {notFound} from "next/navigation";
@@ -22,9 +22,12 @@ import SongCoversCarousel from "@/app/components/music-box/SongCoversCarousel";
 import { publicCoverRecords } from "@/modules/songs/application/song-cover.public";
 import SuggestSongCover from "@/app/components/music-box/SuggestSongCover";
 import {SongIdSchema, lyricTimingService, moodometerService} from "@/modules/songs";
-import { extractYouTubeVideoId } from "@/modules/songs/application/lyric-timing.service";
+import { loadSongPageExtras } from "@/app/lib/song-page-extras";
 import {NotFoundError} from "@/shared/errors/not-found.error";
 import { logger } from "@/infrastructure/logging/logger";
+
+// Share the database read between metadata and page rendering, within one request.
+const getSongPage = cache((mmid: number) => songService.getSongPage(mmid));
 
 type Props = {
     params: Promise<{ locale: string, id: string, name: string }>
@@ -37,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         if (!["en", "my"].includes(locale)) return { title: "Song" };
         const parsed = /^\d+$/.test(id) ? SongIdSchema.safeParse(id) : null;
         if (!parsed?.success) return { title: "Song" };
-        const song = await songService.getSongPage(parsed.data);
+        const song = await getSongPage(parsed.data);
         const seo = songSeo(song, locale);
         return {
             title: seo.title,
@@ -67,7 +70,7 @@ interface SongPageProps {
     searchParams: Promise<{ option?: string | string[] }>;
 }
 
-export const revalidate: number = 3600; // 24 hours
+export const revalidate: number = 3600; // 1 hour
 
 const ArtistRow = ({ label, artists, locale }: { label: string, artists: SongPageArtist[], locale: string }) => (
     <div className="grid grid-cols-1 gap-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-4">
@@ -114,29 +117,21 @@ const Page = async ({ params, searchParams }: SongPageProps) => {
 
     let song;
     try {
-        song = await songService.getSongPage(parsed.data);
+        song = await getSongPage(parsed.data);
     } catch (error) {
         if (!(error instanceof NotFoundError)) logger.error("Failed to fetch song page data", error);
         return notFound();
     }
 
     setRequestLocale(locale);
-    const translator = await getTranslations("MusicPage");
+    const [translator, { timing, publishedMood, covers }] = await Promise.all([
+        getTranslations("MusicPage"),
+        loadSongPageExtras(song, { lyricTimingService, moodometerService, songCoverService,
+            onError: (message, error) => logger.error(message, error) }),
+    ]);
 
     const artistNames = buildArtistNames(song.artistName);
     const seo = songSeo(song, locale);
-    // Public pages must never receive draft or stale timing tracks.
-    const videoIds = (song.youtubeLink ?? []).map(url => extractYouTubeVideoId(url) ?? "");
-    const timingTracks = await Promise.all(videoIds.map(async videoId => {
-        if (!videoId || !song.lyricsV2) return null;
-        try { return await lyricTimingService.load(song.mmid, videoId, true); }
-        catch { return null; }
-    }));
-    const publishedMood = await moodometerService.publicResult(song.mmid).catch(error => { logger.error("Failed to load published Moodometer", error); return null; });
-    const covers = await songCoverService.approved(song.mmid).catch(error => { logger.error("Failed to load approved song covers", error); return []; });
-    const timing = song.lyricsV2 && timingTracks.some(Boolean)
-        ? { lyricsV2: song.lyricsV2, videoIds, tracks: Object.fromEntries(timingTracks.flatMap((track, i) => track ? [[videoIds[i], track]] : [])) }
-        : undefined;
 
     return (
         <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 pb-16 pt-6 sm:px-6 lg:pt-10">
