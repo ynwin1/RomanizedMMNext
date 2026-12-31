@@ -1,3 +1,5 @@
+import { findRelatedSongs } from "./infrastructure/related-songs.repository";
+import type { SongArtist } from "./domain/song.types";
 import { SongCoverService } from "./application/song-cover.service";
 export { enforceCoverSubmissionRate } from "./infrastructure/song-cover.rate-limit";
 import { fetchYouTubeCoverMetadata } from "./application/song-cover.metadata";
@@ -116,4 +118,9 @@ export async function listMoodReviewQueue() {
    artistName:song.artistName.map(a=>a.name).join(", "),
    lyricsV2:byId.get(song.mmid)?.lyricsV2,
  })),rows);
+}
+
+/** Public, read-only related song cards. */
+export async function getRelatedSongs(artists: readonly SongArtist[], currentSongId: number) {
+  return findRelatedSongs(artists, currentSongId);
 }

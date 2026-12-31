@@ -9,6 +9,7 @@ import Image from '@/app/components/media/ResilientImage';
 import SongReportButton from "@/app/components/buttons/SongReportButton";
 import SocialShare from "@/app/components/social/SocialShare";
 import {buildArtistNames} from "@/app/lib/utils";
+import {artistPath} from "@/app/lib/seo-urls";
 import {songSeo, jsonLdScriptValue} from "@/app/lib/song-seo";
 import Link from "next/link";
 import {SongPageArtist} from "@/app/lib/types";
@@ -86,7 +87,7 @@ const ArtistRow = ({ label, artists, locale }: { label: string, artists: SongPag
                         key={artist.slug ?? artist.name}
                     >
                         {artist.slug ? (
-                            <Link href={`/${locale}/artist/${artist.slug}`}>{content}</Link>
+                            <Link href={`/${locale}${artistPath(artist.slug)}`}>{content}</Link>
                         ) : (
                             content
                         )}
@@ -136,13 +137,6 @@ const Page = async ({ params, searchParams }: SongPageProps) => {
         ? { lyricsV2: song.lyricsV2, videoIds, tracks: Object.fromEntries(timingTracks.flatMap((track, i) => track ? [[videoIds[i], track]] : [])) }
         : undefined;
 
-    // exclude _id from artistName
-    let cleanedArtistNames = song.artistName.map(artist => ({
-        name: artist.name,
-        slug: artist.slug,
-    }));
-    
-    
     return (
         <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 pb-16 pt-6 sm:px-6 lg:pt-10">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScriptValue(seo.recording) }} />
@@ -193,7 +187,7 @@ const Page = async ({ params, searchParams }: SongPageProps) => {
                 </section>
             )}
 
-            <MoreSongs artists={cleanedArtistNames} currentSongId={parsed.data} locale={locale}/>
+            <MoreSongs artists={song.artistName} currentSongId={parsed.data} locale={locale}/>
 
             {covers.length > 0 && <SongCoversCarousel covers={publicCoverRecords(covers)} locale={locale} />}
 

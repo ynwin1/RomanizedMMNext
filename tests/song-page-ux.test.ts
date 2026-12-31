@@ -22,7 +22,7 @@ test("song search and quick actions precede details and lyrics", () => {
 test("song pages retain canonical share links, JSON-LD, and locale-specific artist links", () => {
   assert.match(source, /jsonLdScriptValue\(seo.recording\)/);
   assert.match(source, /<SocialShare url={seo.canonical}/);
-  assert.match(source, /href={`\/\$\{locale\}\/artist\/\$\{artist.slug\}`}/);
+  assert.match(source, /href={`\/\$\{locale\}\$\{artistPath\(artist\.slug\)\}`}/);
   assert.match(source, /lyrics=\{\{romanized: song.romanized, burmese: song.burmese, meaning: song.meaning, initialOption: option\}\}/);
 });
 
@@ -34,7 +34,7 @@ test("song search stays on the page rather than the navigation", () => {
 
 test("song footer has just one divider and no empty related-songs wrapper", () => {
   assert.doesNotMatch(source, /<section aria-labelledby="more-from-artist"/);
-  assert.match(source, /<MoreSongs artists={cleanedArtistNames}/);
+  assert.match(source, /<MoreSongs artists={song.artistName}/);
   assert.equal((source.match(/border-t border-theme-border/g) ?? []).length, 1);
 });
 
