@@ -1,7 +1,7 @@
 import { MOOD_IDS } from "../domain/moodometer.types";
 import type { MoodometerTextGenerator } from "../application/moodometer.analysis";
 
-export const MOODOMETER_MODEL = "gpt-5";
+import { resolveMoodometerModel } from "@/integrations/ai/openai-config";
 
 type OpenAIResponse = {
   status?: string;
@@ -27,11 +27,11 @@ export function createMoodometerOpenAIGenerator(config: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: config.model ?? MOODOMETER_MODEL,
+          model: config.model?.trim() || resolveMoodometerModel(),
           store: false,
           input: [{role: "user", content: instructions}],
-          reasoning: {effort: "minimal"},
-          max_output_tokens: 1400,
+          reasoning: {effort: "low"},
+          max_output_tokens: 3000,
           text: {format: {
             type: "json_schema",
             name: "moodometer_scores",

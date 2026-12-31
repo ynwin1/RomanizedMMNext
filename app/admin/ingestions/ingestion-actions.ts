@@ -74,9 +74,9 @@ const actions = createIngestionActionHandler({
     revalidatePath("/admin", "layout");
     redirect("/admin/ingestions/" + ingestionId + "?aiGenerated=1");
   },
-  generationFailed(ingestionId) {
+  generationFailed(ingestionId, reason) {
     revalidatePath("/admin", "layout");
-    redirect("/admin/ingestions/" + ingestionId + "?generationFailed=1");
+    redirect("/admin/ingestions/" + ingestionId + "?generationFailed=1" + (reason ? "&generationFailureReason=" + encodeURIComponent(reason) : ""));
   },
   metadataSaved(ingestionId) {
     revalidatePath("/admin", "layout");

@@ -5,6 +5,7 @@ import { artistService } from "@/modules/artists";
 import { contentDraftService } from "@/modules/content-drafts";
 import { ingestionService, IngestionIdSchema } from "@/modules/ingestions";
 import { NotFoundError } from "@/shared/errors/not-found.error";
+import { generationFailureNotice } from "@/shared/ai-generation-failure-message";
 import SourceForm from "../source-form";
 import GenerationForm from "../generation-form";
 import ReviewForm from "../review-form";
@@ -15,6 +16,7 @@ import ArtistRemoveForm from "../artist-remove-form";
 type IngestionSearchParams = {
   aiGenerated?: string | string[];
   generationFailed?: string | string[];
+  generationFailureReason?: string | string[];
   reviewSaved?: string | string[];
   artistChanged?: string | string[];
   artistQ?: string | string[];
@@ -79,7 +81,7 @@ export default async function IngestionPage({ params, searchParams }: {
     {aiGenerated === "1" &&
       <p role="status" className="mt-4 text-emerald-300">AI content generated. Review and polish it below.</p>}
     {generationFailed === "1" &&
-      <p role="status" className="mt-4 text-red-300">AI generation failed. You can retry without re-entering the source.</p>}
+      <p role="status" className="mt-4 text-red-300">{generationFailureNotice(first(query.generationFailureReason))}</p>}
     {reviewSaved === "1" &&
       <p role="status" className="mt-4 text-emerald-300">Review changes saved.</p>}
     {artistChanged === "1" &&
@@ -103,7 +105,10 @@ export default async function IngestionPage({ params, searchParams }: {
       <GenerationForm ingestionId={ingestion.id} retry />
     </>}
 
-    {(ingestion.status === "ready_to_generate" || ingestion.status === "generating") &&
+    {ingestion.status === "ready_to_generate" &&
+      <GenerationForm ingestionId={ingestion.id} />}
+
+    {ingestion.status === "generating" &&
       <div className="mt-6 rounded-xl border border-zinc-800 p-4 text-zinc-300">
         AI generation is in progress for this draft.
       </div>}

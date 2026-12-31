@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { executeGenerationJob, normalizeGenerationJobInput, type GenerationJob, type GenerationJobStore, type GenerationResult } from "@/infrastructure/jobs/song-generation";
+import { ContentGenerationProviderError } from "@/modules/content-generation";
 import { AdminSongGenerationInputSchema } from "@/modules/admin/application/admin-song-generation.service";
 
 const generated = { romanized: "saved" } as GenerationResult;
@@ -104,4 +105,14 @@ test("new job inputs omit absent fields and preserve supplied identity through B
 test("stored input normalization still rejects missing or null source lyrics", () => {
   assert.throws(() => normalizeGenerationJobInput({ burmeseLyrics: null } as any));
   assert.throws(() => normalizeGenerationJobInput({ burmeseLyrics: "" }));
+});
+
+test("a failed direct-generation job persists the actionable provider error", async () => {
+  const { job, store } = fixture();
+  await executeGenerationJob("job", "admin", store, async () => {
+    throw new ContentGenerationProviderError("secret provider details", false, "http_404");
+  });
+  assert.equal(job.status, "failed");
+  assert.match(job.message ?? "", /model unavailable/);
+  assert.doesNotMatch(job.message ?? "", /secret provider details/);
 });

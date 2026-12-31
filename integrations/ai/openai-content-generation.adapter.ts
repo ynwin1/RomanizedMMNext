@@ -9,6 +9,7 @@ import {
 } from "@/modules/content-generation";
 import { ContentGenerationProviderError } from "@/modules/content-generation";
 import { OpenAIResponsesClient } from "./openai-responses.client";
+import { resolveOpenAIContentModel, resolveOpenAIContentTimeoutMs } from "./openai-config";
 
 const lineResultJsonSchema = {
   type: "object",
@@ -136,6 +137,7 @@ export function createOpenAIContentGenerationAdapter(environment: NodeJS.Process
 
   return new OpenAIContentGenerationAdapter(new OpenAIResponsesClient({
     apiKey,
-    model: environment.OPENAI_CONTENT_MODEL?.trim() || "gpt-5",
+    model: resolveOpenAIContentModel(environment),
+    timeoutMs: resolveOpenAIContentTimeoutMs(environment),
   }));
 }

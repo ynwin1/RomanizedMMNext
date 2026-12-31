@@ -14,7 +14,8 @@ import { MoodometerAnalysisSchema } from "./application/moodometer.validation";
 import { MoodometerService } from "./application/moodometer.service";
 import { MongoMoodometerRepository } from "./infrastructure/moodometer.repository";
 import { analyzeMoodometer } from "./application/moodometer.analysis";
-import { createMoodometerOpenAIGenerator, MOODOMETER_MODEL } from "./infrastructure/moodometer.openai";
+import { createMoodometerOpenAIGenerator } from "./infrastructure/moodometer.openai";
+import { resolveMoodometerModel } from "@/integrations/ai/openai-config";
 import { SongService } from "./application/song.service";
 import { LyricTimingService } from "./application/lyric-timing.service";
 import { MongoLyricTimingRepository } from "./infrastructure/lyric-timing.repository";
@@ -52,6 +53,7 @@ export { loadRawLyricTimingTrack };
 export async function generateSongMoodPreview(mmid: number) {
   const song = await songService.getSongForEdit(mmid);
   if (!song.lyricsV2) throw new Error("LyricsV2 is required to analyze mood");
+  const model = resolveMoodometerModel();
   return analyzeMoodometer({
     title: song.songName,
     artistNames: song.artistName.map(artist => artist.name),
@@ -59,8 +61,8 @@ export async function generateSongMoodPreview(mmid: number) {
     lyrics: song.lyricsV2,
   }, createMoodometerOpenAIGenerator({
     apiKey: process.env.OPENAI_API_KEY ?? "",
-    model: process.env.MOODOMETER_MODEL || MOODOMETER_MODEL,
-  }), process.env.MOODOMETER_MODEL || MOODOMETER_MODEL);
+    model,
+  }), model);
 }
 
 export const moodometerService = new MoodometerService(new MongoMoodometerRepository(), async mmid => (await songService.getByMmid(mmid)).lyricsV2);

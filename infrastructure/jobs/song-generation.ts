@@ -2,6 +2,7 @@ import mongoose, { Schema } from "mongoose";
 import { z } from "zod";
 import connectDB from "@/infrastructure/database/mongodb";
 import { logger } from "@/infrastructure/logging/logger";
+import { generationFailureMessage } from "@/shared/ai-generation-failure-message";
 import { AdminSongGenerationService, AdminSongGenerationInputSchema } from "@/modules/admin/application/admin-song-generation.service";
 import { createCatalogueContentGenerationService } from "@/integrations/ai/create-catalogue-content-generation.service";
 
@@ -66,7 +67,7 @@ export async function executeGenerationJob(
     logger.info("Admin direct song AI generation completed", { requestId: id, elapsedMs: Date.now() - startedAt });
   } catch (error) {
     logger.error("Admin direct song AI generation failed", error, { requestId: id });
-    await store.fail(id, owner, "Generation stopped before the result could be saved. Please try again.");
+    await store.fail(id, owner, generationFailureMessage(error));
   }
 }
 

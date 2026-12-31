@@ -202,3 +202,19 @@ test("publish intent saves the current review before publishing and redirects to
   );
   assert.deepEqual(calls, ["save", "publish", "redirect:200"]);
 });
+
+test("source-triggered unavailable model redirects with a safe reason", async () => {
+  const actions = handler({
+    generateAiContent: async () => {
+      throw new ContentGenerationProviderError("private provider detail", false, "http_404");
+    },
+    generationFailed: (id, reason) => {
+      assert.equal(id, ingestionId);
+      assert.equal(reason, "model_unavailable");
+      throw new Error("redirect");
+    },
+  });
+  const form = new FormData();
+  form.set("burmeseLyrics", "မြန်မာစာ");
+  await assert.rejects(() => actions.saveSource(ingestionId, 2, 3, {}, form), /redirect/);
+});

@@ -49,6 +49,7 @@ import {
 import { NotFoundError } from "@/shared/errors/not-found.error";
 import { prepareValidatedWrite, type AdminWritePrincipal } from "@/shared/write/validated-write";
 import { generationFailureMessage } from "./generation-failure-message";
+import { generationFailureNoticeCode } from "@/shared/ai-generation-failure-message";
 
 export interface IngestionActionState {
   message?: string;
@@ -109,7 +110,7 @@ export function createIngestionActionHandler(dependencies: {
   confirmArtists: (ingestionId: string, input: z.infer<typeof ConfirmDraftArtistsSchema>, updatedBy: string) => Promise<unknown>;
   started: (ingestionId: string) => never;
   aiGenerated: (ingestionId: string) => never;
-  generationFailed: (ingestionId: string) => never;
+  generationFailed: (ingestionId: string, reason?: ReturnType<typeof generationFailureNoticeCode>) => never;
   metadataSaved: (ingestionId: string) => never;
   reviewSaved: (ingestionId: string) => never;
   published: (song: { mmid: number; songName: string }) => never;
@@ -179,18 +180,7 @@ export function createIngestionActionHandler(dependencies: {
         await dependencies.generateAiContent(prepared.value.ingestionId, prepared.principal.userId);
       } catch (error) {
         dependencies.logFailure(error);
-        if (
-          isGenerationFailure(error) ||
-          error instanceof AiGenerationStateError ||
-          error instanceof RomanizationStateError ||
-          error instanceof MissingTrustedSourceError ||
-          error instanceof ContentDraftConflictError ||
-          error instanceof IngestionConflictError ||
-          error instanceof NotFoundError
-        ) {
-          return dependencies.generationFailed(prepared.value.ingestionId);
-        }
-        return dependencies.generationFailed(prepared.value.ingestionId);
+        return dependencies.generationFailed(prepared.value.ingestionId, generationFailureNoticeCode(error));
       }
 
       return dependencies.aiGenerated(prepared.value.ingestionId);

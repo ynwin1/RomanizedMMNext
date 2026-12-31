@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { resolveMoodometerModel } from "@/integrations/ai/openai-config";
 import {createMoodometerOpenAIGenerator} from "@/modules/songs/infrastructure/moodometer.openai";
 
 test("provider uses structured JSON, private credentials, and disables response storage",async()=>{
@@ -22,9 +23,9 @@ test("provider uses structured JSON, private credentials, and disables response 
  assert.equal(body.store,false);
  assert.equal(body.text.format.type,"json_schema");
  assert.equal(body.text.format.strict,true);
- assert.equal(body.model,"gpt-5");
- assert.equal(body.reasoning.effort,"minimal");
- assert.equal(body.max_output_tokens,1400);
+ assert.equal(body.model,resolveMoodometerModel());
+ assert.equal(body.reasoning.effort,"low");
+ assert.equal(body.max_output_tokens,3000);
  assert.equal((request?.headers as Record<string,string>).Authorization,"Bearer test-secret");
  assert.doesNotMatch(JSON.stringify(body),/test-secret/);
 });
