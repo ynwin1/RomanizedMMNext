@@ -2,11 +2,11 @@ import type { ArtistEntity } from "@/modules/artists/domain/artist.types";
 import { jsonLdScriptValue } from "@/app/lib/song-seo";
 import { metadataText } from "@/app/lib/seo-text";
 
-const ORIGIN = "https://www.romanizedmm.com";
+import { artistPath, localizedAlternates, localizedUrl } from "@/app/lib/seo-urls";
 
 export function artistSeo(artist: ArtistEntity, locale: string) {
-  const url = (lang: string) => `${ORIGIN}/${lang}/artist/${encodeURIComponent(artist.slug)}`;
-  const canonical = url(locale);
+  const path = artistPath(artist.slug);
+  const { canonical, languages: alternateLanguages } = localizedAlternates(path, locale);
   const isBurmese = locale === "my";
   const bio = (isBurmese ? artist.biographyMy : artist.biography)?.trim();
   const intro = isBurmese
@@ -20,7 +20,7 @@ export function artistSeo(artist: ArtistEntity, locale: string) {
   const entity = {
     "@context": "https://schema.org",
     "@type": artist.type?.toLowerCase() === "band" ? "MusicGroup" : "Person",
-    "@id": `${url("en")}#artist`,
+    "@id": `${localizedUrl("en", path)}#artist`,
     name: artist.name,
     url: canonical,
     ...(artist.biography ? { description: artist.biography } : {}),
@@ -32,7 +32,7 @@ export function artistSeo(artist: ArtistEntity, locale: string) {
     title: isBurmese ? `${artist.name} သီချင်းများ` : `${artist.name} Songs & Lyrics`,
     description,
     canonical,
-    alternateLanguages: { en: url("en"), my: url("my") },
+    alternateLanguages,
     entity,
   };
 }

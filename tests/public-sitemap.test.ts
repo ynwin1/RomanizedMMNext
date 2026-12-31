@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPublicSitemap } from "@/app/lib/public-sitemap";
+import { buildPublicSitemap, loadPublicSitemap } from "@/app/lib/public-sitemap";
 import { songSeo } from "@/app/lib/song-seo";
 import { isAnonymousSeoRoute } from "@/shared/seo-public-routes";
 
@@ -67,4 +67,30 @@ test("every public sitemap URL bypasses the Clerk browser handshake", () => {
   for (const route of routes) {
     assert.equal(isAnonymousSeoRoute(new URL(route.url).pathname), true, route.url);
   }
+});
+
+test("sitemap fetches every artist catalogue page and fails instead of returning partial data", async () => {
+  const calls: number[] = [];
+  const songs = async () => [{ mmid: 12, songName: "Example Song" }];
+  const artists = async (page: number, limit: number) => {
+    assert.equal(limit, 500);
+    calls.push(page);
+    return { artists: [{ slug: `artist-${page}` }], totalPages: 3 };
+  };
+  const rows = await loadPublicSitemap(songs, artists);
+  assert.deepEqual(calls, [1, 2, 3]);
+  assert.equal(rows.length, 20);
+  await assert.rejects(loadPublicSitemap(songs, async page => {
+    if (page === 2) throw new Error("artist database unavailable");
+    return { artists: [{ slug: "artist-1" }], totalPages: 2 };
+  }), /artist database unavailable/);
+  await assert.rejects(loadPublicSitemap(async () => { throw new Error("song database unavailable"); }, artists), /song database unavailable/);
+});
+
+test("sitemap uses canonical paths for special characters and skips invalid records", () => {
+  const rows = buildPublicSitemap([{mmid: 1, songName: "A # B? (မြန်မာ)"}, {mmid: 2, songName: " "}], [{slug:"a & b"}]);
+  const song = rows.find(row => row.url.includes("/en/song/"));
+  assert.equal(song?.url, "https://www.romanizedmm.com/en/song/A%23B%3F/1");
+  assert.equal(rows.filter(row => row.url.includes("/song/")).length, 2);
+  assert.ok(rows.some(row => row.url === "https://www.romanizedmm.com/my/artist/a%20%26%20b"));
 });

@@ -1,7 +1,8 @@
+import {songPath} from "@/app/lib/seo-urls";
 import React from "react";
 import Image from "@/app/components/media/ResilientImage";
 import Link from "next/link";
-import {extractSongName, formatSongNameForURL} from "@/app/lib/utils";
+import {extractSongName} from "@/app/lib/utils";
 
 interface SongCardProps {
   songName: string;
@@ -12,11 +13,10 @@ interface SongCardProps {
 
 const SongCard = ({songName, mmid, imageLink, locale}: SongCardProps) => {
   const names = extractSongName(songName);
-  const urlName = formatSongNameForURL(names.engName);
   const displayName = locale === "my" ? names.mmName || names.engName : names.engName;
   const secondaryName = locale === "my" ? names.engName : names.mmName;
   return (
-    <Link href={`/${locale}/song/${urlName}/${mmid}`}
+    <Link href={`/${locale}${songPath(songName, mmid)}`}
       className="group flex min-w-0 items-center gap-4 rounded-xl border border-theme-border bg-surface p-3 transition-colors hover:border-accent hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:p-4">
       <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-raised text-2xl text-accent">
         {imageLink ? <Image src={imageLink} alt="" width={80} height={80} className="h-20 w-20 object-cover" /> : "♫"}

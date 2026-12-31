@@ -1,4 +1,4 @@
-import { publicPageSeo } from "@/app/lib/public-page-seo";
+import { filteredPublicPageSeo } from "@/app/lib/public-page-seo";
 import type {Metadata} from "next";
 import Link from "next/link";
 import {notFound} from "next/navigation";
@@ -25,15 +25,11 @@ type Props = {
   searchParams: Promise<{genre?: string | string[]}>;
 };
 
-export async function generateMetadata({params}: Pick<Props, "params">): Promise<Metadata> {
+export async function generateMetadata({params, searchParams}: Props): Promise<Metadata> {
   const {locale} = await params;
-  return {
-    ...publicPageSeo("playlists", locale),
-    alternates: {
-      canonical: `https://www.romanizedmm.com/${locale}/playlists`,
-      languages: {en: "https://www.romanizedmm.com/en/playlists", my: "https://www.romanizedmm.com/my/playlists"},
-    },
-  };
+  const {genre} = await searchParams;
+  const filtered = typeof genre === "string" && (PLAYLIST_GENRES as readonly string[]).includes(genre);
+  return filteredPublicPageSeo("playlists", locale, filtered);
 }
 
 export default async function PlaylistsPage({params, searchParams}: Props) {

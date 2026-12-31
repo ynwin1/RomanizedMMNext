@@ -1,4 +1,4 @@
-const ORIGIN = "https://www.romanizedmm.com";
+import { localizedAlternates, seoLocale } from "@/app/lib/seo-urls";
 
 const PAGES = {
   home: {
@@ -57,22 +57,32 @@ export type PublicSeoPage = keyof typeof PAGES;
 
 /** Metadata for public pages, independent of database or AI calls. */
 export function publicPageSeo(page: PublicSeoPage, locale: string) {
-  const language = locale === "my" ? "my" : "en";
+  const language = seoLocale(locale);
   const { title, description } = PAGES[page][language];
   const image = page === "home" ? "https://i.imgur.com/YqMt5kd.png"
     : page === "games" || page === "guessSong" || page === "guessLyrics" ? "https://i.imgur.com/epALhvr.png" : undefined;
+  const alternates = localizedAlternates(PAGES[page].path, language);
   return {
+    alternates,
     title: page === "about" ? { absolute: title } : title,
     description,
     openGraph: {
       title,
       description,
       type: "website" as const,
-      url: `${ORIGIN}/${language}${PAGES[page].path}`,
+      url: alternates.canonical,
       siteName: "RomanizedMM",
       locale: language,
       alternateLocale: [language === "en" ? "my" : "en"],
       ...(image ? { images: [{ url: image, width: 800, height: 600, alt: title }] } : {}),
     },
   };
+}
+
+/** Filtered discovery views are useful to people, not a second indexable landing page. */
+export function filteredPublicPageSeo(page: PublicSeoPage, locale: string, filtered: boolean) {
+  const metadata = publicPageSeo(page, locale);
+  if (!filtered) return metadata;
+  const { alternates: _alternates, ...rest } = metadata;
+  return { ...rest, robots: { index: false, follow: true } };
 }

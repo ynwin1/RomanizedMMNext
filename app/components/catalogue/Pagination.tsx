@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import {usePathname, useSearchParams} from "next/navigation";
+import {parseCatalogueParams, DEFAULT_CATALOGUE_LIMIT} from "@/app/lib/catalogue-params";
 import {generatePagination} from "@/app/lib/utils";
 import {ArrowLeftIcon, ArrowRightIcon} from "@heroicons/react/16/solid";
 import Link from "next/link";
@@ -10,13 +11,16 @@ const Pagination = ({totalPages}: {totalPages: number}) => {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   if (totalPages <= 1) return null;
-  const requested = Number(searchParams.get("page")) || 1;
+  const requested = parseCatalogueParams("songs", {page: searchParams.get("page") ?? undefined}).page;
   const currentPage = Math.min(Math.max(1, requested), totalPages);
   const allPages = generatePagination(currentPage, totalPages);
   const pageUrl = (page: number) => {
     const params = new URLSearchParams(searchParams.toString());
-    params.set("page", String(page));
-    return `${pathname}?${params.toString()}`;
+    if (page === 1) params.delete("page");
+    else params.set("page", String(page));
+    if (params.get("limit") === String(DEFAULT_CATALOGUE_LIMIT)) params.delete("limit");
+    const query = params.toString();
+    return query ? `${pathname}?${query}` : pathname;
   };
 
   return (

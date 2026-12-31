@@ -9,7 +9,7 @@ test("song catalogue has responsive cards with a single primary link", () => {
   assert.doesNotMatch(card, /<button/);
   assert.match(card, /song.artistName.map\(artist => artist.name\).join/);
   assert.match(page, /grid-cols-2/);
-  assert.match(page, /Math.min\(100, Math.max\(1,/);
+  assert.match(page, /parseCatalogueParams\("songs", await searchParams\)/);
 });
 test("artist discovery is accessible and does not require profile biographies", () => {
   const card = readFileSync("app/components/catalogue/ArtistCard.tsx", "utf8");

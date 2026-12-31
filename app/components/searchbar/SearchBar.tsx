@@ -1,4 +1,5 @@
 "use client";
+import {songPath} from "@/app/lib/seo-urls";
 import React, { useEffect, useState } from "react";
 import AsyncSelect from "react-select/async";
 import { useDebouncedCallback } from "use-debounce";
@@ -62,9 +63,9 @@ const SearchBar = ({showLabel = true}: {showLabel?: boolean}) => {
 
   const handleChange = (selection: OptionType | null) => {
     if (!selection) return;
-    const slug = selection.label.split("(")[0].trim().replace(/\s/g, "");
     const option = localStorage.getItem("RomanizedMM_lyricsType") || "burmese";
-    router.push(`/${locale}/song/${encodeURIComponent(slug)}/${selection.value}?option=${encodeURIComponent(option)}`);
+    const query = option === "burmese" ? "" : `?option=${encodeURIComponent(option)}`;
+    router.push(`/${locale}${songPath(selection.label, selection.value)}${query}`);
   };
 
   return (

@@ -24,5 +24,5 @@ test("artist profiles support missing photos, biographies, and songs without los
   assert.match(page, /jsonLdScriptValue\(seo\.entity\)/);
   assert.match(page, /grid-cols-1 gap-3 md:grid-cols-2/);
   assert.match(biography, /aria-expanded={showMore}/);
-  assert.match(songCard, /formatSongNameForURL\(names\.engName\)/);
+  assert.match(songCard, /songPath\(songName, mmid\)/);
 });

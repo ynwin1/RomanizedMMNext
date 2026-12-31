@@ -27,3 +27,8 @@ export function isAnonymousSeoRoute(pathname: string): boolean {
     /^\/song\/[^/]+\/[^/]+$/.test(path) ||
     /^\/artist\/[^/]+$/.test(path);
 }
+
+/** These machine-readable resources have no locale and never require Clerk. */
+export function isPublicSeoAssetRoute(pathname: string): boolean {
+  return pathname === "/sitemap.xml" || pathname === "/robots.txt";
+}

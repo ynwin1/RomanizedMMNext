@@ -1,5 +1,6 @@
-import { publicPageSeo } from "@/app/lib/public-page-seo";
-import React from "react";
+import { catalogueSeo } from "@/app/lib/catalogue-seo";
+import { isIndexableCatalogueView, parseCatalogueParams, type CatalogueParams } from "@/app/lib/catalogue-params";
+import React, { cache } from "react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Metadata } from "next";
@@ -8,28 +9,32 @@ import Pagination from "@/app/components/catalogue/Pagination";
 import ItemsPerPageSelector from "@/app/components/items-selector/ItemsSelector";
 import CatalogueSearch from "@/app/components/catalogue/CatalogueSearch";
 import { artistService } from "@/modules/artists";
-import { normalizeArtistCatalogueQuery } from "@/modules/artists/application/artist-catalogue-search";
 import { loadArtistCatalogueSongs } from "./artist-catalogue.data";
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-    const { locale } = await params;
-    return publicPageSeo("artists", locale);
-}
+const getCatalogue = cache((page: number, limit: number, query: string) =>
+  artistService.getCatalogue(page, limit, query),
+);
 
 export type ArtistCataloguePageProps = {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ page?: string; limit?: number | string; q?: string }>;
+  searchParams: Promise<CatalogueParams>;
 };
+
+export async function generateMetadata({ params, searchParams }: ArtistCataloguePageProps): Promise<Metadata> {
+  const { locale } = await params;
+  const raw = await searchParams;
+  const parsed = parseCatalogueParams("artists", raw);
+  const totalPages = isIndexableCatalogueView(parsed) && parsed.page > 1
+    ? (await getCatalogue(parsed.page, parsed.limit, parsed.q)).totalPages
+    : undefined;
+  return catalogueSeo("artists", locale, raw, totalPages);
+}
 
 const Page = async ({ params, searchParams }: ArtistCataloguePageProps) => {
   const { locale } = await params;
-  const { page, limit, q } = await searchParams;
-  const currentPage = Math.max(1, Math.floor(Number(page) || 1));
-  const requestedLimit = Number(limit) || 10;
-  const limitPerPage = [10, 20, 30, 40, 50].includes(requestedLimit) ? requestedLimit : 10;
-  const query = normalizeArtistCatalogueQuery(q ?? "");
+  const { page: currentPage, limit: limitPerPage, q: query } = parseCatalogueParams("artists", await searchParams);
 
-  const { artists, totalPages } = await artistService.getCatalogue(
+  const { artists, totalPages } = await getCatalogue(
     currentPage,
     limitPerPage,
     query,

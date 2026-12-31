@@ -1,9 +1,10 @@
 "use client";
+import {songPath} from "@/app/lib/seo-urls";
 import React, {useState} from "react";
 import Link from "next/link";
 import type {ArtistCatalogueRecord} from "@/modules/artists";
 import type {SongEntity} from "@/modules/songs";
-import {extractSongName, formatSongNameForURL} from "@/app/lib/utils";
+import {extractSongName} from "@/app/lib/utils";
 
 interface ArtistCardProps {
   locale: string;
@@ -45,7 +46,7 @@ const ArtistCard = ({locale, artist, songs}: ArtistCardProps) => {
               {songs.map(song => {
                 const names = extractSongName(song.songName);
                 const display = locale === "my" ? names.mmName || names.engName : names.engName;
-                const href = `/${locale}/song/${formatSongNameForURL(names.engName)}/${song.mmid}`;
+                const href = `/${locale}${songPath(song.songName, song.mmid)}`;
                 return <li key={song.mmid}><Link href={href} className="block py-3 text-foreground hover:text-accent">{display} →</Link></li>;
               })}
             </ul>
