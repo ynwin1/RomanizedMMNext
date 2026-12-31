@@ -30,7 +30,10 @@ export class LyricTimingService {
   constructor(private readonly storage: TimingStorage, private readonly loadSong: (mmid: number) => Promise<TimingSong>) {}
 
   private async context(mmid: number, videoId: string) {
-    const song = await this.loadSong(mmid);
+    return this.contextForSong(await this.loadSong(mmid), videoId);
+  }
+
+  private contextForSong(song: TimingSong, videoId: string) {
     if (!song.lyricsV2) throw new Error("LyricsV2 is required for synchronization");
     const ids = (song.youtubeLink || []).map(extractYouTubeVideoId);
     if (!ids.includes(videoId)) throw new Error("The recording must be attached to this song");
@@ -51,7 +54,16 @@ export class LyricTimingService {
   }
 
   async load(mmid: number, videoId: string, publishedOnly = false): Promise<LyricTimingTrack | null> {
-    const {lyrics, fingerprint} = await this.context(mmid, videoId);
+    return this.loadWithContext(mmid, videoId, await this.context(mmid, videoId), publishedOnly);
+  }
+
+  /** Public rendering uses the same persisted song snapshot as the displayed lyrics. */
+  async loadPublishedForSong(song: TimingSong & {mmid: number}, videoId: string): Promise<LyricTimingTrack | null> {
+    if (!Number.isSafeInteger(song.mmid) || song.mmid <= 0) throw new Error("Invalid song ID");
+    return this.loadWithContext(song.mmid, videoId, this.contextForSong(song, videoId), true);
+  }
+
+  private async loadWithContext(mmid: number, videoId: string, {lyrics, fingerprint}: {lyrics: LyricsV2; fingerprint: string}, publishedOnly: boolean): Promise<LyricTimingTrack | null> {
     const track = await this.storage.load(mmid, videoId);
     if (!track || track.lyricsFingerprint !== fingerprint || (publishedOnly && track.status !== "published")) return null;
     try { return parseLyricTimingTrack(track, lyrics); } catch { return null; }

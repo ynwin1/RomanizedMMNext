@@ -38,3 +38,27 @@ test("stale analyses remain in admin history but cannot be published",async()=>{
  await assert.rejects(()=>service.publish(205,saved.id),/stale/);
  await assert.rejects(()=>service.saveDraft(205,draft),/Lyrics changed/);
 });
+
+test("public snapshot mood avoids another song read and rejects missing, stale or draft analyses", async () => {
+ let record: MoodometerRecord | null = {id:"1", mmid:205, analysis:{...draft,status:"published"}, createdAt:new Date()};
+ let calls=0;
+ const storage: MoodometerStorage = {
+  async insert(){throw new Error("Unexpected insert");},
+  async history(){return [];},
+  async byId(){return null;},
+  async publish(){return null;},
+  async published(mmid){assert.equal(mmid,205);calls++;return record;},
+ };
+ const service=new MoodometerService(storage,async()=>{throw new Error("Unexpected song read");});
+ const song={mmid:205,lyricsV2:lyrics};
+ assert.equal(await service.publicResultForSong(song),record);
+ assert.equal(await service.publicResultForSong({...song,lyricsV2:undefined}),null);
+ assert.equal(calls,1);
+ assert.equal(await service.publicResultForSong({...song,lyricsV2:{...lyrics,entries:[{...lyrics.entries[0],meaning:"changed"}]}}),null);
+ record={...record,analysis:draft};
+ assert.equal(await service.publicResultForSong(song),null);
+ record=null;
+ assert.equal(await service.publicResultForSong(song),null);
+ await assert.rejects(service.publicResultForSong({...song,mmid:0}),/Invalid song ID/);
+ assert.equal(calls,4);
+});

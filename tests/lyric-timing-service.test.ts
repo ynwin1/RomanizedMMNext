@@ -48,3 +48,21 @@ test("drafts are not returned to public published-only readers", async () => {
   }, async () => ({youtubeLink:["https://youtu.be/"+videoId],lyricsV2:lyrics}));
   assert.equal(await service.load(203,videoId,true),null);
 });
+
+test("public snapshot timing avoids another song read and still rejects stale, draft and unattached tracks", async () => {
+  let stored: LyricTimingTrack = original;
+  let calls = 0;
+  const service = new LyricTimingService({
+    load: async (mmid, id) => { assert.equal(mmid, 203); assert.equal(id, videoId); calls++; return stored; },
+    save: async () => {},
+  }, async () => { throw new Error("Unexpected song read"); });
+  const song = {mmid:203, youtubeLink:["https://youtu.be/"+videoId], lyricsV2:lyrics};
+  assert.deepEqual(await service.loadPublishedForSong(song, videoId), original);
+  stored = {...original, status:"draft"};
+  assert.equal(await service.loadPublishedForSong(song, videoId), null);
+  stored = {...original, lyricsFingerprint:"b".repeat(64)};
+  assert.equal(await service.loadPublishedForSong(song, videoId), null);
+  await assert.rejects(service.loadPublishedForSong(song, "01234567890"), /recording must/);
+  await assert.rejects(service.loadPublishedForSong({...song, mmid:0}, videoId), /Invalid song ID/);
+  assert.equal(calls, 3);
+});
