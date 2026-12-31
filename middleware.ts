@@ -3,7 +3,7 @@ import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 
 import { routing } from "./i18n/routing";
-import { isAnonymousSeoRoute } from "./shared/seo-public-routes";
+import { isAnonymousSeoRoute, isPublicSeoAssetRoute } from "./shared/seo-public-routes";
 
 const intlMiddleware = createMiddleware(routing);
 
@@ -29,6 +29,8 @@ const authenticatedMiddleware = clerkMiddleware(async (_auth, request) => {
 });
 
 export default function middleware(request: NextRequest, event: NextFetchEvent) {
+  if (isPublicSeoAssetRoute(request.nextUrl.pathname)) return NextResponse.next();
+
   // Public page HTML must be fetchable without Clerk's document-navigation
   // handshake, even when Accept: text/html and no browser cookies are sent.
   // The explicit route allowlist leaves admin, APIs and unknown paths unchanged.

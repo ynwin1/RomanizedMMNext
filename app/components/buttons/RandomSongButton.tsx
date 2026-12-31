@@ -1,7 +1,7 @@
 "use client";
 import React from 'react';
 import {useRouter} from "next/navigation";
-import { extractSongName, formatSongNameForURL } from '@/app/lib/utils';
+import { songPath } from "@/app/lib/seo-urls";
 import { logger } from '@/infrastructure/logging/logger';
 
 const RandomSongButton = ({ locale }: { locale: string }) => {
@@ -14,12 +14,10 @@ const RandomSongButton = ({ locale }: { locale: string }) => {
 
             // process data
             const song = data.data;
-            const songName = extractSongName(song.songName);
-            const urlName = formatSongNameForURL(songName.engName);
             const mmid = song.mmid;
 
             // Use router.push for client-side navigation
-            router.push(`/${locale}/song/${urlName}/${mmid}`);
+            router.push(`/${locale}${songPath(song.songName, mmid)}`);
         } catch (error) {
             logger.error("Failed to fetch random song from client", error);
         }

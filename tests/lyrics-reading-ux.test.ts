@@ -22,6 +22,8 @@ test("lyrics language choices and bounded reading controls are accessible", () =
   assert.match(source, /Larger/);
   assert.doesNotMatch(source, /<output>{fontSize}px<\/output>/);
   assert.match(source, /searchParams.get\("option"\)/);
+  assert.match(source, /selectedOption === "burmese" \? null : selectedOption/);
+  assert.match(source, /params.delete\("option"\)/);
   assert.match(source, /customRenderer\(chosenLyrics\)/);
 });
 test("only timestamped lyrics with player visible enable seeking", () => {

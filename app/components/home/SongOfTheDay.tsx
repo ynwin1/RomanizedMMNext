@@ -1,3 +1,4 @@
+import {songPath} from "@/app/lib/seo-urls";
 import Link from "next/link";
 import type { SongEntity } from "@/modules/songs/domain/song.types";
 
@@ -5,7 +6,7 @@ export default function SongOfTheDay({ song, locale }: { song: SongEntity; local
   const englishTitle = song.songName.split("(")[0].trim();
   const burmeseTitle = song.songName.split("(")[1]?.replace(/[()]/g, "").trim();
   const displayTitle = locale === "my" ? burmeseTitle || englishTitle : englishTitle;
-  const href = `/${locale}/song/${encodeURIComponent(englishTitle.replace(/\s/g, "") || "song")}/${song.mmid}`;
+  const href = `/${locale}${songPath(song.songName, song.mmid)}`;
 
   return <section aria-labelledby="song-of-day-heading" className="bg-background">
     <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 sm:pb-14">

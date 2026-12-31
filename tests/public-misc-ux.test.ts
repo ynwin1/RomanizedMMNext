@@ -12,7 +12,7 @@ test("song request page accepts submissions while showing queued and added songs
   assert.match(page, /songService\.getLatestSongs\(5\)/);
   assert.match(page, /songRequests\.length \?/);
   assert.match(page, /lastAddedSongs\.length \?/);
-  assert.match(page, /href={`\/\$\{locale\}\/song\/\$\{buildSongNameForURL/);
+  assert.match(page, /href={`\/\$\{locale\}\$\{songPath\(lastSong\.songName, lastSong\.mmid\)\}`}/);
   assert.match(page, /<SongRequestForm\s*\/>/);
   assert.doesNotMatch(page, /translator\("paused"\)|translator\("stopMessage"\)/);
   assert.doesNotMatch(page, /w-\[\d+vw\]/);

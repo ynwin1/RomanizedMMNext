@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAnonymousSeoRoute } from '@/shared/seo-public-routes';
+import { isAnonymousSeoRoute, isPublicSeoAssetRoute } from '@/shared/seo-public-routes';
 
 test('root and localized public pages bypass Clerk browser handshake', () => {
   assert.equal(isAnonymousSeoRoute('/'), true);
@@ -39,4 +39,9 @@ test('admin, API, private, callbacks and unrelated routes continue through Clerk
   ]) {
     assert.equal(isAnonymousSeoRoute(path), false, path);
   }
+});
+
+test("only public root crawler resources bypass Clerk and locale middleware", () => {
+  for (const path of ["/sitemap.xml", "/robots.txt"]) assert.equal(isPublicSeoAssetRoute(path), true);
+  for (const path of ["/admin/sitemap.xml", "/api/sitemap.xml", "/en/robots.txt", "/private"]) assert.equal(isPublicSeoAssetRoute(path), false);
 });

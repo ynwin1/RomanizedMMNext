@@ -5,6 +5,8 @@ import { songService } from "@/modules/songs";
 import { artistService } from "@/modules/artists";
 import { generateMetadata as generateSongMetadata } from "@/app/(pages)/[locale]/(songs)/song/[name]/[id]/page";
 import { generateMetadata as generateArtistMetadata } from "@/app/(pages)/[locale]/(artists)/artist/[slug]/page";
+import { generateMetadata as generateSongCatalogueMetadata } from "@/app/(pages)/[locale]/(songs)/song-catalogue/page";
+import { generateMetadata as generateArtistCatalogueMetadata } from "@/app/(pages)/[locale]/(artists)/artist-catalogue/page";
 import { loadArtistCatalogueSongs } from "@/app/(pages)/[locale]/(artists)/artist-catalogue/artist-catalogue.data";
 
 test("song page smoke: metadata renders from SongService data", async (t) => {
@@ -48,6 +50,13 @@ test("song page smoke: metadata renders from SongService data", async (t) => {
   assert.equal(burmese.title, "စမ်းသပ်သီချင်း (Test Song) သီချင်းစာသား – Test Artist");
   assert.match(String(burmese.description), /အင်္ဂလိပ်ဘာသာပြန်/);
   assert.equal(burmese.alternates?.canonical, "https://www.romanizedmm.com/my/song/TestSong/17");
+  for (const option of ["burmese", "romanized", "meaning", "english"]) {
+    const variant = await generateSongMetadata({
+      params: Promise.resolve({ locale: "en", id: "17", name: "OldSlug" }),
+      searchParams: Promise.resolve({ option }),
+    });
+    assert.deepEqual(variant.alternates, metadata.alternates);
+  }
 });
 
 test("song metadata skips database lookups for malformed IDs", async (t) => {
@@ -146,4 +155,22 @@ test("artist catalogue skips song lookup when the page has no songs", async (t) 
 
   assert.deepEqual(result, []);
   assert.equal(calls, 0);
+});
+
+test("catalogue page metadata uses real pagination totals and excludes alternate sizes", async (t) => {
+  const songs = Array.from({length: 15}, (_, ix) => ({mmid: ix + 1, songName: "Song " + ix, artistName: [{name: "Artist"}]}));
+  t.mock.method(songService, "getCatalogueSongs", async () => songs);
+  t.mock.method(artistService, "getCatalogue", async () => ({artists: [], totalPages: 2}));
+  for (const [fn, path] of [
+    [generateSongCatalogueMetadata, "song-catalogue"],
+    [generateArtistCatalogueMetadata, "artist-catalogue"],
+  ] as const) {
+    const params = Promise.resolve({locale: "en"});
+    const second = await fn({params, searchParams: Promise.resolve({page: "2"})});
+    assert.equal(second.alternates?.canonical, `https://www.romanizedmm.com/en/${path}?page=2`);
+    const outOfRange = await fn({params, searchParams: Promise.resolve({page: "5"})});
+    assert.deepEqual(outOfRange.robots, { index: false, follow: true });
+    const variant = await fn({params, searchParams: Promise.resolve({page: "2", limit: "20"})});
+    assert.deepEqual(variant.robots, { index: false, follow: true });
+  }
 });

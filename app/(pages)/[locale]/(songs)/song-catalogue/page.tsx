@@ -1,5 +1,6 @@
-import { publicPageSeo } from "@/app/lib/public-page-seo";
-import React from 'react'
+import { catalogueSeo } from "@/app/lib/catalogue-seo";
+import { isIndexableCatalogueView, parseCatalogueParams, type CatalogueParams } from "@/app/lib/catalogue-params";
+import React, { cache } from 'react'
 import SongDiscoveryTabs from "@/app/components/catalogue/SongDiscoveryTabs";
 import Link from "next/link";
 import {Metadata} from "next";
@@ -8,28 +9,33 @@ import SongCard from "@/app/components/catalogue/SongCard";
 import {getTranslations} from 'next-intl/server';
 import ItemsPerPageSelector from "@/app/components/items-selector/ItemsSelector";
 import CatalogueSearch from "@/app/components/catalogue/CatalogueSearch";
-import {filterCatalogueSongs, normalizeCatalogueQuery} from "@/app/components/catalogue/catalogue-filter";
+import {filterCatalogueSongs} from "@/app/components/catalogue/catalogue-filter";
 import {songService} from "@/modules/songs";
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-    const { locale } = await params;
-    return publicPageSeo("songs", locale);
-}
+const getCatalogueSongs = cache(() => songService.getCatalogueSongs());
 
 export type SongCataloguePageProps = {
     params: Promise<{locale: string}>;
-    searchParams: Promise<{page?: string, limit?: number, q?: string}>;
+    searchParams: Promise<CatalogueParams>;
 };
+
+export async function generateMetadata({ params, searchParams }: SongCataloguePageProps): Promise<Metadata> {
+    const { locale } = await params;
+    const raw = await searchParams;
+    const parsed = parseCatalogueParams("songs", raw);
+    const totalPages = isIndexableCatalogueView(parsed) && parsed.page > 1
+        ? Math.ceil((await getCatalogueSongs()).length / parsed.limit)
+        : undefined;
+    return catalogueSeo("songs", locale, raw, totalPages);
+}
 
 const Page = async ({ params, searchParams }: SongCataloguePageProps) => {
     const { locale } = await params;
-    const { page, limit, q } = await searchParams;
-    const requestedPage = Math.max(1, Number(page) || 1);
-    const limitPerPage: number = Math.min(100, Math.max(1, Number(limit) || 10));
+    const { page: requestedPage, limit: limitPerPage, q: query } = parseCatalogueParams("songs", await searchParams);
 
     const translator = await getTranslations("SongCatalogue");
 
-    const allSongs = await songService.getCatalogueSongs();
+    const allSongs = await getCatalogueSongs();
 
     // sort songs by songName
     const sortedSongs = allSongs
@@ -41,7 +47,6 @@ const Page = async ({ params, searchParams }: SongCataloguePageProps) => {
         }))
         .sort((a: any, b: any) => a.sortKey.localeCompare(b.sortKey));
 
-    const query = normalizeCatalogueQuery(q || "");
     const matchingSongs = filterCatalogueSongs(sortedSongs, query);
     const totalPages: number = Math.ceil(matchingSongs.length / limitPerPage);
     const currentPage = Math.min(requestedPage, Math.max(1, totalPages));

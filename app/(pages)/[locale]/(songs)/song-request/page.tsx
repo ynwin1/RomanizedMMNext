@@ -3,7 +3,7 @@ import {Metadata} from "next";
 import {getTranslations} from "next-intl/server";
 import Link from "next/link";
 import SongRequestForm from "@/app/components/forms/SongRequestForm";
-import {extractSongName, formatSongNameForURL} from "@/app/lib/utils";
+import {songPath} from "@/app/lib/seo-urls";
 import {songRequestService} from "@/modules/requests";
 import {songService} from "@/modules/songs";
 
@@ -26,11 +26,6 @@ const Page = async ({params} : SongRequestPageProps) => {
     ]);
     const translator = await getTranslations("SongRequestPage");
 
-    function buildSongNameForURL(songName: string) {
-        return formatSongNameForURL(
-            extractSongName(songName).engName
-        );
-    }
 
     return (
         <main className="mx-auto w-full max-w-6xl px-4 pb-16 pt-10 text-foreground sm:px-6">
@@ -74,7 +69,7 @@ const Page = async ({params} : SongRequestPageProps) => {
                     <h2 id="recent-title" className="mb-5 border-b border-theme-border pb-4 text-xl font-bold">{translator("lastCreatedSongs")}</h2>
                     {lastAddedSongs.length ? <ul className="divide-y divide-theme-border">
                         {lastAddedSongs.map(lastSong => <li key={lastSong.mmid} className="min-w-0 py-3 first:pt-0 last:pb-0">
-                            <Link href={`/${locale}/song/${buildSongNameForURL(lastSong.songName)}/${lastSong.mmid}`} className="block break-words font-medium text-foreground hover:text-accent focus-visible:outline-accent">{lastSong.songName} <span aria-hidden="true" className="text-accent">→</span></Link>
+                            <Link href={`/${locale}${songPath(lastSong.songName, lastSong.mmid)}`} className="block break-words font-medium text-foreground hover:text-accent focus-visible:outline-accent">{lastSong.songName} <span aria-hidden="true" className="text-accent">→</span></Link>
                             <p className="mt-1 break-words text-sm text-muted">{lastSong.artistName.map(artist => artist.name).join(", ")}</p>
                         </li>)}
                     </ul> : <p className="py-5 text-sm text-muted">{translator("noRecent")}</p>}

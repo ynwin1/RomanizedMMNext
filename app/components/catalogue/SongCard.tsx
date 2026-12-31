@@ -1,3 +1,4 @@
+import {songPath} from "@/app/lib/seo-urls";
 import React from "react";
 import Link from "next/link";
 
@@ -16,7 +17,7 @@ const SongCard = ({locale, song}: SongCardProps) => {
   const burmeseName = song.songName.split("(")[1]?.replace(/[()]/g, "").trim();
   const displayName = locale === "my" ? burmeseName || engName : engName;
   const secondaryName = locale === "my" ? engName : burmeseName;
-  const songURL = `/${locale}/song/${engName.replace(/\s/g, "")}/${song.mmid}`;
+  const songURL = `/${locale}${songPath(song.songName, song.mmid)}`;
 
   return (
     <Link href={songURL} className="group flex min-w-0 items-center gap-4 rounded-xl border border-theme-border bg-surface p-3 transition-colors hover:border-accent hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:p-4">

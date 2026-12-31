@@ -66,10 +66,13 @@ const LyricsSection = ({romanized, burmese, meaning, selectedOption, hasTimestam
 
   useEffect(() => {
     const current = searchParams.get("option");
-    if (current !== selectedOption) {
+    const nextOption = selectedOption === "burmese" ? null : selectedOption;
+    if (current !== nextOption) {
       const params = new URLSearchParams(searchParams.toString());
-      params.set("option", selectedOption);
-      replace(`${pathname}?${params.toString()}`, {scroll: false});
+      if (nextOption === null) params.delete("option");
+      else params.set("option", nextOption);
+      const query = params.toString();
+      replace(query ? `${pathname}?${query}` : pathname, {scroll: false});
     }
     localStorage.setItem("RomanizedMM_lyricsType", selectedOption);
   }, [selectedOption, replace, pathname, searchParams]);

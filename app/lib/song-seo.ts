@@ -1,7 +1,7 @@
 import type { SongArtist } from "@/modules/songs/domain/song.types";
 import { metadataText } from "@/app/lib/seo-text";
 
-const ORIGIN = "https://www.romanizedmm.com";
+import { localizedAlternates, songPath } from "@/app/lib/seo-urls";
 const BURMESE = /[\u1000-\u109f\uaa60-\uaa7f]/u;
 
 export interface SongSeoInput {
@@ -41,10 +41,7 @@ export function songSeo(input: SongSeoInput, locale: string) {
     : "Read the Burmese lyrics, romanized pronunciation and English meaning.";
   const separator = isBurmese ? "။ " : ". ";
   const description = metadataText(identity, 160 - feature.length - separator.length) + separator + feature;
-  const slug = romanized.replace(/\s/g, "");
-  const url = (language: string) => `${ORIGIN}/${language}/song/${encodeURIComponent(slug)}/${input.mmid}`;
-  const canonical = url(locale);
-  const alternateLanguages = { en: url("en"), my: url("my") };
+  const { canonical, languages: alternateLanguages } = localizedAlternates(songPath(input.songName, input.mmid), locale);
   const recording = {
     "@context": "https://schema.org",
     "@type": "MusicRecording",

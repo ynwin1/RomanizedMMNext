@@ -50,8 +50,8 @@ test("genre filters query only one category and malformed filters safely show al
 });
 
 test("playlist discovery has canonical bilingual metadata", async () => {
-  const english = await generateMetadata({params: Promise.resolve({locale: "en"})});
-  const burmese = await generateMetadata({params: Promise.resolve({locale: "my"})});
+  const english = await generateMetadata({params: Promise.resolve({locale: "en"}), searchParams: Promise.resolve({})});
+  const burmese = await generateMetadata({params: Promise.resolve({locale: "my"}), searchParams: Promise.resolve({})});
   assert.equal(english.alternates?.canonical, "https://www.romanizedmm.com/en/playlists");
   assert.equal(burmese.alternates?.canonical, "https://www.romanizedmm.com/my/playlists");
   assert.deepEqual(english.alternates?.languages, {
@@ -77,4 +77,10 @@ test("playlist cards use semantic themes, safe external links, and defer third-p
   assert.match(page, /aria-current={selectedGenre === genre \? "page" : undefined}/);
   assert.match(admin, /revalidatePath\("\/en\/playlists"\)/);
   assert.match(admin, /revalidatePath\("\/my\/playlists"\)/);
+});
+
+test("playlist genre filters remain accessible but are not separate indexed pages", async () => {
+  const filtered = await generateMetadata({params: Promise.resolve({locale: "en"}), searchParams: Promise.resolve({genre: "rock"})});
+  assert.deepEqual(filtered.robots, {index: false, follow: true});
+  assert.equal(filtered.alternates, undefined);
 });

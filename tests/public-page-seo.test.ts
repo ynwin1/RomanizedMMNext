@@ -21,6 +21,8 @@ test("public pages have distinct localized titles, descriptions and matching soc
     assert.notEqual(my.description, en.description);
     assert.match(en.openGraph.url, /^https:\/\/www\.romanizedmm\.com\/en(?:\/|$)/);
     assert.equal(my.openGraph.url, en.openGraph.url.replace("/en", "/my"));
+    assert.equal(en.alternates.canonical, en.openGraph.url);
+    assert.deepEqual(my.alternates.languages, { en: en.openGraph.url, my: my.openGraph.url });
     assert.deepEqual(en.openGraph.alternateLocale, ["my"]);
     assert.deepEqual(my.openGraph.alternateLocale, ["en"]);
   }
