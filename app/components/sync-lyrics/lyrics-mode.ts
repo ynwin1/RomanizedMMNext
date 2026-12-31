@@ -13,3 +13,15 @@ export function normalizeLyricsMode(value: unknown): LyricsMode {
   if (value === "romanized") return "romanized";
   return "burmese";
 }
+
+/** Update only the display preference; never request new server data for a tab switch. */
+export function lyricsModeUrl(pathname: string, search: string, hash: string, selectedOption: LyricsMode): string | null {
+  const params = new URLSearchParams(search);
+  const current = params.get("option");
+  const nextOption = selectedOption === "burmese" ? null : selectedOption;
+  if (current === nextOption && params.getAll("option").length <= 1) return null;
+  if (nextOption === null) params.delete("option");
+  else params.set("option", nextOption);
+  const query = params.toString();
+  return (query ? `${pathname}?${query}` : pathname) + hash;
+}

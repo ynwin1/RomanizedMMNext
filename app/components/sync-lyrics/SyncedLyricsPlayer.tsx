@@ -1,6 +1,6 @@
 "use client";
-import React, { useState, useEffect, useMemo } from 'react';
-import { parseLyricsWithTimestamps, selectLyricsText } from './lyrics-parser';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { parseLyricsWithTimestamps, selectLyricsText, activeLegacyLyricIndex } from './lyrics-parser';
 import ExtLinks from '../music-box/ExtLinks';
 import type { LyricsV2 } from '@/modules/songs/domain/lyrics-v2.types';
 import type { LyricTimingTrack } from '@/modules/songs/domain/lyric-timing.types';
@@ -30,11 +30,11 @@ const SyncedLyricsPlayer = ({extLinks, lyrics, timing}: SyncedLyricsPlayerProps)
     const [videoIndex, setVideoIndex] = useState(0);
     const [syncEnabled, setSyncEnabled] = useState(true);
     const track = timing?.tracks[timing.videoIds[videoIndex] ?? ""] ?? null;
-    const [activeLyricIndex, setActiveLyricIndex] = useState(0);
 
-    const [playerVisible, setPlayerVisible] = useState(true);
+    const [playerVisible, setPlayerVisible] = useState(Boolean(extLinks.youtube?.length));
     const [selectedOption, setSelectedOption] = useState<LyricsMode>(() => normalizeLyricsMode(lyrics.initialOption));
-    const aligned = timing?.lyricsV2 && track ? syncedEntries(timing.lyricsV2, selectedOption) : null;
+    const aligned = useMemo(() => timing?.lyricsV2 && track ? syncedEntries(timing.lyricsV2, selectedOption) : null, [timing?.lyricsV2, track, selectedOption]);
+    const timingByEntry = useMemo(() => new Map(track?.lines.map(line => [line.entryIndex, line])), [track]);
     const activeEntry = syncEnabled ? activeSyncedEntry(track, Math.round(currentTime * 1000)) : null;
 
     // Compute the selected text during rendering, including the initial server render.
@@ -44,29 +44,9 @@ const SyncedLyricsPlayer = ({extLinks, lyrics, timing}: SyncedLyricsPlayerProps)
     const syncAvailable = Boolean(aligned) || parsedLyrics.some(lyric => lyric.startTime >= 0);
     const hasTimestamps = syncEnabled && syncAvailable;
 
-    // Highlight active lyric based on current time
-    useEffect(() => {
-        if (!playerVisible || !hasTimestamps) {
-            setActiveLyricIndex(-1);
-            return;
-        }
-
-        // Find the last lyric that starts before or at the current time
-        let newActiveIndex = -1;
-        
-        for (let i = parsedLyrics.length - 1; i >= 0; i--) {
-            const lyric = parsedLyrics[i];
-            if (lyric.startTime >= 0 && lyric.startTime <= currentTime) {
-                newActiveIndex = i;
-                break;
-            }
-        }
-        
-        // If we found a valid lyric and it's different from the current active one
-        if (newActiveIndex !== -1 && newActiveIndex !== activeLyricIndex) {
-            setActiveLyricIndex(newActiveIndex);
-        }
-    }, [currentTime, parsedLyrics, playerVisible, hasTimestamps, activeLyricIndex]);
+    // Derive the legacy highlight in the current render rather than scheduling a second render.
+    const activeLyricIndex = !aligned && playerVisible && hasTimestamps
+        ? activeLegacyLyricIndex(parsedLyrics, currentTime) : -1;
 
     // Handle clicking on a lyric line to seek
     const handleLyricClick = (startTime: number) => {
@@ -96,18 +76,24 @@ const SyncedLyricsPlayer = ({extLinks, lyrics, timing}: SyncedLyricsPlayerProps)
     }, []);
 
     // Handle progress update from player
-    const handleProgress = (playedSeconds: number) => {
+    const handleProgress = useCallback((playedSeconds: number) => {
         setCurrentTime(playedSeconds);
-    };
+    }, []);
 
-    const handleTogglePlayer = (isVisible: boolean) => {
+    const handleVideoChange = useCallback((index: number) => {
+        setVideoIndex(index);
+        setCurrentTime(0);
+    }, []);
+
+    const handleTogglePlayer = useCallback((isVisible: boolean) => {
         setPlayerVisible(isVisible);
-    };
+        if (!isVisible) handleVideoChange(0);
+    }, [handleVideoChange]);
 
     // Only timestamped lines with an available player are interactive.
     const renderSyncedLyrics = () => aligned ? (
         <div className="w-full">{aligned.map(line => {
-            const timingLine = track?.lines.find(item => item.entryIndex === line.entryIndex);
+            const timingLine = timingByEntry.get(line.entryIndex);
             const seekable = syncEnabled && playerVisible && timingLine && !line.isBreak;
             const className = `block w-full whitespace-pre-wrap break-words py-1 transition-colors ${activeEntry === line.entryIndex && playerVisible ? "font-semibold text-accent" : "text-inherit"}`;
             return seekable ? <button key={line.entryIndex} type="button" className={className + " cursor-pointer text-left sm:text-center hover:text-accent-hover"} onClick={() => handleLyricClick(timingLine.startMs / 1000)}>{line.text || "\u00a0"}</button> :
@@ -143,7 +129,7 @@ const SyncedLyricsPlayer = ({extLinks, lyrics, timing}: SyncedLyricsPlayerProps)
             playerVisible={playerVisible}
             onYoutubeToggle={handleTogglePlayer}
             onProgress={handleProgress}
-            onVideoChange={index => { setVideoIndex(index); setCurrentTime(0); }}
+            onVideoChange={handleVideoChange}
             />
             <LyricsSection 
             romanized={lyrics.romanized} 

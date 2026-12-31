@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, {memo} from "react";
 import YoutubePlayer from "@/app/components/youtube-player/YoutubePlayer";
 
 interface ExtLinksProps {
@@ -44,4 +44,4 @@ const ExtLinks = ({youtube, spotify, apple, playerVisible, onYoutubeToggle, onPr
     </section>
   );
 };
-export default ExtLinks;
+export default memo(ExtLinks);

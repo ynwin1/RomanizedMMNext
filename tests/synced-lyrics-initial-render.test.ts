@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLyricsWithTimestamps, selectLyricsText } from "@/app/components/sync-lyrics/lyrics-parser";
+import { parseLyricsWithTimestamps, selectLyricsText, activeLegacyLyricIndex } from "@/app/components/sync-lyrics/lyrics-parser";
 
 test("Burmese lyrics are selected and parsed synchronously for the initial render", () => {
   const lyrics = {
@@ -24,4 +24,14 @@ test("timestamped lyrics preserve human-readable text and sync offsets", () => {
     { text: "မင်း ကို ချစ်", startTime: 83 },
     { text: "Plain lyric", startTime: -1 },
   ]);
+});
+
+test("legacy highlight is computed in one render and clears before the first timestamp", () => {
+  const lines = parseLyricsWithTimestamps("Intro\n[00:02]First\n[00:10]Second");
+  assert.equal(activeLegacyLyricIndex(lines, 0), -1);
+  assert.equal(activeLegacyLyricIndex(lines, 2), 1);
+  assert.equal(activeLegacyLyricIndex(lines, 9.5), 1);
+  assert.equal(activeLegacyLyricIndex(lines, 10), 2);
+  assert.equal(activeLegacyLyricIndex(lines, 1), -1);
+  assert.equal(activeLegacyLyricIndex([], 10), -1);
 });

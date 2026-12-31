@@ -21,9 +21,9 @@ test("lyrics language choices and bounded reading controls are accessible", () =
   assert.match(source, /Smaller/);
   assert.match(source, /Larger/);
   assert.doesNotMatch(source, /<output>{fontSize}px<\/output>/);
-  assert.match(source, /searchParams.get\("option"\)/);
-  assert.match(source, /selectedOption === "burmese" \? null : selectedOption/);
-  assert.match(source, /params.delete\("option"\)/);
+  assert.match(source, /lyricsModeUrl\(pathname, searchParams\.toString\(\), window\.location\.hash, selectedOption\)/);
+  assert.match(source, /window\.history\.replaceState\(null, "", url\)/);
+  assert.doesNotMatch(source, /useRouter\(/);
   assert.match(source, /renderActive={customRenderer}/);
   assert.match(source, /aria-controls={`lyrics-panel-\$\{mode\}`}/);
   const panels = readFileSync("app/components/music-box/LyricsPanels.tsx", "utf8");
