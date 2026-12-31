@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { OpenAIContentGenerationAdapter } from "@/integrations/ai/openai-content-generation.adapter";
 import { OpenAIResponsesClient } from "@/integrations/ai/openai-responses.client";
 import { ContentGenerationProviderError } from "@/modules/content-generation";
+import { logger } from "@/infrastructure/logging/logger";
 
 function response(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -41,6 +42,7 @@ test("OpenAI adapter uses Responses structured output without storing responses"
   assert.equal(result.lines[0]?.text, "min ga lar par");
   assert.equal(requestBody.model, "test-model");
   assert.equal(requestBody.store, false);
+  assert.equal(requestBody.reasoning.effort, "low");
   assert.equal(requestBody.text.format.type, "json_schema");
   assert.equal(requestBody.text.format.strict, true);
   assert.equal(requestBody.text.format.name, "romanized_lyrics");
@@ -128,3 +130,45 @@ test("OpenAI client rejects refusals and malformed structured output", async () 
   );
 });
 
+
+const request = { instructions: "private instructions", input: "private source lyrics", schemaName: "english_meaning", schema: {} };
+
+test("provider timeout aborts an outstanding request and returns a retryable error", async () => {
+  const client = new OpenAIResponsesClient({
+    apiKey: "test-key",
+    model: "test-model",
+    timeoutMs: 10,
+    fetcher: async (_input, init) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    }),
+  });
+  await assert.rejects(() => client.generateStructured(request),
+    (error: unknown) => error instanceof ContentGenerationProviderError &&
+      error.causeCode === "timeout" && error.retryable);
+});
+
+test("a retired model records safe diagnostics without retrying or leaking provider text", async t => {
+  const warn = t.mock.method(logger, "warn", () => {});
+  let calls = 0;
+  const client = new OpenAIResponsesClient({
+    apiKey: "test-key", model: "test-model",
+    fetcher: async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { code: "model_not_found", message: "private provider body" } }), {
+        status: 404, headers: { "x-request-id": "req_test_123" },
+      });
+    },
+  });
+  await assert.rejects(() => client.generateStructured(request), (error: unknown) =>
+    error instanceof ContentGenerationProviderError && error.causeCode === "http_404" &&
+      !error.retryable && !error.message.includes("private provider body"));
+  assert.equal(calls, 1);
+  const [message, metadata] = warn.mock.calls[0].arguments as unknown as [string, Record<string, unknown>];
+  assert.equal(message, "OpenAI content generation failed");
+  assert.equal(metadata.model, "test-model");
+  assert.equal(metadata.stage, "english_meaning");
+  assert.equal(metadata.providerRequestId, "req_test_123");
+  assert.equal(metadata.providerCode, "model_not_found");
+  assert.equal(metadata.status, 404);
+  assert.doesNotMatch(JSON.stringify(metadata), /private provider body|private source lyrics|private instructions|test-key/);
+});

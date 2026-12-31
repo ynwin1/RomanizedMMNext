@@ -1,10 +1,13 @@
 import { ContentGenerationProviderError } from "@/modules/content-generation";
+import { logger } from "@/infrastructure/logging/logger";
+import { DEFAULT_OPENAI_CONTENT_TIMEOUT_MS } from "./openai-config";
 
 interface OpenAIResponsesClientOptions {
   apiKey: string;
   model: string;
   baseUrl?: string;
   fetcher?: typeof fetch;
+  timeoutMs?: number;
 }
 
 export interface StructuredResponseRequest {
@@ -12,6 +15,10 @@ export interface StructuredResponseRequest {
   input: string;
   schemaName: string;
   schema: Record<string, unknown>;
+}
+
+function safeIdentifier(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,100}$/.test(value) ? value : undefined;
 }
 
 function extractOutputText(response: unknown): string {
@@ -25,9 +32,9 @@ function extractOutputText(response: unknown): string {
       ? record.error as Record<string, unknown>
       : undefined;
     throw new ContentGenerationProviderError(
-      typeof error?.message === "string" ? error.message : "OpenAI response did not complete.",
+      "OpenAI response did not complete.",
       record.status === "incomplete" || record.status === "failed",
-      typeof error?.code === "string" ? error.code : "response_not_completed",
+      safeIdentifier(error?.code) ?? "response_not_completed",
     );
   }
 
@@ -64,17 +71,31 @@ export class OpenAIResponsesClient {
   }
 
   async generateStructured(request: StructuredResponseRequest): Promise<unknown> {
-    let response: Response;
+    const started = Date.now();
+    const controller = new AbortController();
+    const timeoutMs = this.options.timeoutMs ?? DEFAULT_OPENAI_CONTENT_TIMEOUT_MS;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const metadata = {
+      model: safeIdentifier(this.options.model),
+      stage: safeIdentifier(request.schemaName),
+    };
+    let status: number | undefined;
+    let providerRequestId: string | undefined;
+    let providerCode: string | undefined;
+    logger.info("OpenAI content generation started", { ...metadata, timeoutMs });
+
     try {
-      response = await this.fetcher(this.baseUrl + "/responses", {
+      const response = await this.fetcher(this.baseUrl + "/responses", {
         method: "POST",
         headers: {
           Authorization: "Bearer " + this.options.apiKey,
           "Content-Type": "application/json",
         },
+        signal: controller.signal,
         body: JSON.stringify({
           model: this.options.model,
           store: false,
+          reasoning: { effort: "low" },
           instructions: request.instructions,
           input: request.input,
           text: {
@@ -87,28 +108,54 @@ export class OpenAIResponsesClient {
           },
         }),
       });
-    } catch {
-      throw new ContentGenerationProviderError("Unable to reach OpenAI.", true, "network_error");
-    }
+      status = response.status;
+      providerRequestId = safeIdentifier(response.headers.get("x-request-id"));
 
-    if (!response.ok) {
-      const retryable = response.status === 408 || response.status === 409 || response.status === 429 || response.status >= 500;
-      throw new ContentGenerationProviderError(
-        "OpenAI request failed with status " + response.status + ".",
-        retryable,
-        "http_" + response.status,
-      );
-    }
+      if (!response.ok) {
+        // Read only the provider's machine-readable code; never log its message,
+        // body, authorization header, or user-supplied lyrics.
+        const detail = await response.json().catch(() => undefined);
+        providerCode = safeIdentifier(detail?.error?.code);
+        if (controller.signal.aborted) {
+          throw new ContentGenerationProviderError("OpenAI generation timed out.", true, "timeout");
+        }
+        const retryable = response.status === 408 || response.status === 409 || response.status === 429 || response.status >= 500;
+        throw new ContentGenerationProviderError(
+          "OpenAI request failed with status " + response.status + ".",
+          retryable,
+          "http_" + response.status,
+        );
+      }
 
-    const payload = await response.json().catch(() => {
-      throw new ContentGenerationProviderError("OpenAI returned invalid JSON.", true, "invalid_json");
-    });
-
-    const outputText = extractOutputText(payload);
-    try {
-      return JSON.parse(outputText);
-    } catch {
-      throw new ContentGenerationProviderError("OpenAI returned malformed structured output.", true, "malformed_output");
+      const payload = await response.json().catch(() => {
+        if (controller.signal.aborted) {
+          throw new ContentGenerationProviderError("OpenAI generation timed out.", true, "timeout");
+        }
+        throw new ContentGenerationProviderError("OpenAI returned invalid JSON.", true, "invalid_json");
+      });
+      const outputText = extractOutputText(payload);
+      let result: unknown;
+      try {
+        result = JSON.parse(outputText);
+      } catch {
+        throw new ContentGenerationProviderError("OpenAI returned malformed structured output.", true, "malformed_output");
+      }
+      logger.info("OpenAI content generation completed", {
+        ...metadata, status, providerRequestId, elapsedMs: Date.now() - started,
+      });
+      return result;
+    } catch (error) {
+      const failure = error instanceof ContentGenerationProviderError ? error
+        : controller.signal.aborted
+          ? new ContentGenerationProviderError("OpenAI generation timed out.", true, "timeout")
+          : new ContentGenerationProviderError("Unable to reach OpenAI.", true, "network_error");
+      logger.warn("OpenAI content generation failed", {
+        ...metadata, status, providerRequestId, providerCode,
+        causeCode: failure.causeCode, retryable: failure.retryable, elapsedMs: Date.now() - started,
+      });
+      throw failure;
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

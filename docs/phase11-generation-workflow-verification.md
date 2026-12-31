@@ -21,3 +21,12 @@ This phase adds a cross-workflow regression test. It does not call OpenAI or mut
 6. Use `/admin/lyrics-health` to verify the song is healthy or review any flagged diagnostics.
 
 No automated test calls the live model; CI cannot establish subjective Romanization quality. Human review remains required.
+
+## Provider configuration and recovery
+
+- `OPENAI_CONTENT_MODEL` defaults to `gpt-6.2-sol`; set a supported model explicitly in Render to control future migrations.
+- Moodometer follows the same model unless `MOODOMETER_MODEL` explicitly overrides it. Stored historical model versions remain unchanged.
+- `OPENAI_CONTENT_TIMEOUT_MS` optionally bounds each catalogue provider call (default 90 seconds; accepted range 1–180 seconds). A multi-stage workflow may take longer than one call.
+- Check Render for `OpenAI content generation started/completed/failed` logs. They include stage, model, duration, status and provider request ID when available. They omit credentials, lyrics and provider response text.
+- After deploying a model change, generate one unpublished test song and a Moodometer preview before processing a large backlog. Check the aligned lines and editorial results manually.
+- On a failed ingestion, reopen the draft and retry only after resolving the reported issue. Completed stages are checkpointed; no automatic paid retries are initiated.
