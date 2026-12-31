@@ -20,7 +20,7 @@ test("song search and quick actions precede details and lyrics", () => {
 });
 
 test("song pages retain canonical share links, JSON-LD, and locale-specific artist links", () => {
-  assert.match(source, /jsonLdScriptValue\(seo.recording\)/);
+  assert.match(source, /jsonLdScriptValue\(seo.graph\)/);
   assert.match(source, /<SocialShare url={seo.canonical}/);
   assert.match(source, /href={`\/\$\{locale\}\$\{artistPath\(artist\.slug\)\}`}/);
   assert.match(source, /lyrics=\{\{romanized: song.romanized, burmese: song.burmese, meaning: song.meaning, initialOption: option\}\}/);

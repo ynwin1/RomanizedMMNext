@@ -22,7 +22,7 @@ test("song SEO handles missing Burmese title and multiple artist names without i
   const seo = songSeo({ mmid: 19, songName: "Lost in Universe", artistName: [{ name: "A" }, { name: "B" }] }, "en");
   assert.equal(seo.title, "Lost in Universe Lyrics & Meaning – A, B");
   assert.deepEqual(seo.recording.alternateName, ["Lost in Universe"]);
-  assert.deepEqual(seo.recording.byArtist, [{ "@type": "MusicGroup", name: "A" }, { "@type": "MusicGroup", name: "B" }]);
+  assert.deepEqual(seo.recording.byArtist, [{ name: "A" }, { name: "B" }]);
 });
 
 test("structured data remains JSON and escapes HTML-significant less-than characters", () => {
@@ -56,4 +56,45 @@ test("legacy canonical slug and recording identity remain unchanged", () => {
   const seo = songSeo({ ...base, songName: "Nge Bawa Myar Tho' (မြန်မာ)" }, "en");
   assert.equal(seo.canonical, "https://www.romanizedmm.com/en/song/NgeBawaMyarTho'/17");
   assert.equal(seo.recording.name, "မြန်မာ (Nge Bawa Myar Tho')");
+});
+
+
+test("song graph joins both localized pages to a single recording and canonical artist identity", () => {
+  const song = {...base, artistName: [{name: "Singer", slug: "a/b"}, {name: "Guest"}, {name: "Singer", slug: "a/b"}]};
+  const en = songSeo(song, "en");
+  const my = songSeo(song, "my");
+  const id = en.canonical + "#recording";
+  assert.equal(en.recording["@id"], id);
+  assert.equal(my.recording["@id"], id);
+  assert.deepEqual(my.recording.byArtist, [
+    {name: "Singer", "@id": "https://www.romanizedmm.com/en/artist/a%2Fb#artist", url: "https://www.romanizedmm.com/my/artist/a%2Fb"},
+    {name: "Guest"},
+  ]);
+  for (const [locale, seo] of [["en", en], ["my", my]] as const) {
+    const graph = JSON.parse(jsonLdScriptValue(seo.graph));
+    assert.equal(graph["@context"], "https://schema.org");
+    assert.equal(graph["@graph"].length, 2);
+    const [page, recording] = graph["@graph"];
+    assert.equal(page["@id"], seo.canonical + "#webpage");
+    assert.equal(page.inLanguage, locale);
+    assert.deepEqual(page.mainEntity, {"@id": id});
+    assert.deepEqual(recording.mainEntityOfPage, {"@id": page["@id"]});
+    assert.equal(recording["@id"], id);
+    assert.equal(recording["@context"], undefined);
+  }
+});
+
+test("song structured data includes only valid track identities and optional image", () => {
+  const spotify = "https://open.spotify.com/track/abc123";
+  const apple = "https://music.apple.com/us/album/album/123?i=456";
+  const seo = songSeo({...base, spotifyLink: spotify, appleMusicLink: apple, youtubeLink: ["https://www.youtube.com/watch?v=example"], imageLink: "https://images.example.test/song.jpg"}, "en");
+  assert.deepEqual(seo.recording.sameAs, [spotify, apple]);
+  assert.equal(seo.recording.image, "https://images.example.test/song.jpg");
+  const bad = songSeo({...base, spotifyLink: "https://open.spotify.com/playlist/abc123", appleMusicLink: "https://music.apple.com/us/album/album/123", imageLink: "javascript:alert(1)", artistName: []}, "en");
+  for (const field of ["sameAs", "image", "byArtist"]) assert.equal(Object.hasOwn(bad.recording, field), false);
+});
+
+test("structured graph never includes raw lyrics or private identifiers", () => {
+  const seo = songSeo({...base, burmese: "LYRIC_SENTINEL"}, "en");
+  assert.doesNotMatch(jsonLdScriptValue(seo.graph), /LYRIC_SENTINEL/);
 });

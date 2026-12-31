@@ -64,7 +64,7 @@ export default async function Page({params}: Params) {
   }
 
   const translator = await getTranslations("ArtistPage");
-  const seo = artistSeo(artist, locale);
+  const seo = artistSeo(artist, locale, artistSongs);
   const biography = artistBiographyForLocale(artist, locale);
   const genres = artist.musicGenre ?? [];
   const members = artist.members ?? [];
@@ -73,7 +73,7 @@ export default async function Page({params}: Params) {
 
   return (
     <main className="w-full pb-16 text-foreground">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{__html: jsonLdScriptValue(seo.entity)}} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{__html: jsonLdScriptValue(seo.graph)}} />
       <div className="relative h-40 w-full overflow-hidden bg-surface-raised sm:h-52 md:h-64">
         {artist.bannerLink && <Image src={artist.bannerLink} alt="" fill priority sizes="100vw" className="object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent" />

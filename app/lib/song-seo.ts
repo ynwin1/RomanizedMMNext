@@ -1,7 +1,8 @@
 import type { SongArtist } from "@/modules/songs/domain/song.types";
 import { metadataText } from "@/app/lib/seo-text";
 
-import { localizedAlternates, songPath } from "@/app/lib/seo-urls";
+import { artistPath, localizedAlternates, localizedUrl, songPath } from "@/app/lib/seo-urls";
+import { artistEntityId, entityReference, httpsUrl, pageEntity, recordingId, recordingIdentityLinks, structuredGraph } from "@/app/lib/structured-data";
 const BURMESE = /[\u1000-\u109f\uaa60-\uaa7f]/u;
 
 export interface SongSeoInput {
@@ -11,6 +12,7 @@ export interface SongSeoInput {
   about?: string;
   burmese?: string;
   genre?: string;
+  imageLink?: string;
   albumName?: string;
   spotifyLink?: string;
   appleMusicLink?: string;
@@ -42,19 +44,39 @@ export function songSeo(input: SongSeoInput, locale: string) {
   const separator = isBurmese ? "။ " : ". ";
   const description = metadataText(identity, 160 - feature.length - separator.length) + separator + feature;
   const { canonical, languages: alternateLanguages } = localizedAlternates(songPath(input.songName, input.mmid), locale);
+  const id = recordingId(input.songName, input.mmid);
+  const collaborators = new Map<string, { name: string; "@id"?: string; url?: string }>();
+  for (const artist of input.artistName) {
+    const name = artist.name?.trim();
+    const slug = artist.slug?.trim();
+    if (!name) continue;
+    const key = slug ? `slug:${slug}` : `name:${name.toLowerCase()}`;
+    if (!collaborators.has(key)) {
+      // A credit alone does not establish whether the performer is a person or a group.
+      collaborators.set(key, slug
+        ? { name, "@id": artistEntityId(slug), url: localizedUrl(locale, artistPath(slug)) }
+        : { name });
+    }
+  }
+  const image = httpsUrl(input.imageLink);
+  const identityLinks = recordingIdentityLinks(input.spotifyLink, input.appleMusicLink);
   const recording = {
     "@context": "https://schema.org",
     "@type": "MusicRecording",
+    "@id": id,
+    mainEntityOfPage: entityReference(`${canonical}#webpage`),
     name: names,
     alternateName: [romanized, burmese].filter(Boolean),
-    byArtist: artists.map(name => ({ "@type": "MusicGroup", name })),
+    ...(collaborators.size ? { byArtist: [...collaborators.values()] } : {}),
+    ...(image ? { image } : {}),
     ...(input.albumName ? { inAlbum: { "@type": "MusicAlbum", name: input.albumName } } : {}),
     ...(input.genre ? { genre: input.genre } : {}),
     ...(input.about ? { description: input.about } : {}),
     url: canonical,
-    sameAs: [input.youtubeLink?.[0], input.spotifyLink, input.appleMusicLink].filter(Boolean),
+    ...(identityLinks.length ? { sameAs: identityLinks } : {}),
   };
-  return { title, description, canonical, alternateLanguages, recording, names };
+  const graph = structuredGraph(pageEntity(canonical, locale, title, description, id), recording);
+  return { title, description, canonical, alternateLanguages, recording, names, graph };
 }
 
 export function jsonLdScriptValue(value: unknown): string {
