@@ -1,9 +1,9 @@
 "use client";
 import React, {useEffect, useState} from "react";
-import {usePathname, useRouter, useSearchParams} from "next/navigation";
+import {usePathname, useSearchParams} from "next/navigation";
 import {useTranslations} from "next-intl";
 import LyricsPanels from "./LyricsPanels";
-import { LYRIC_MODES as modes, type LyricsMode } from "../sync-lyrics/lyrics-mode";
+import { LYRIC_MODES as modes, lyricsModeUrl, type LyricsMode } from "../sync-lyrics/lyrics-mode";
 
 interface LyricsSectionProps {
   romanized: string;
@@ -31,7 +31,6 @@ const fontSizeLabel = (size: number) => size <= 16 ? "Small" : size <= 20 ? "Com
 const LyricsSection = ({romanized, burmese, meaning, selectedOption, hasTimestamps, syncAvailable, syncEnabled, onSyncToggle, customRenderer, onOptionChange}: LyricsSectionProps) => {
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const {replace} = useRouter();
   const translator = useTranslations("MusicPage");
   const [fontSize, setFontSize] = useState(DEFAULT_FONT);
   const [lineSpacing, setLineSpacing] = useState(DEFAULT_LINE);
@@ -66,17 +65,10 @@ const LyricsSection = ({romanized, burmese, meaning, selectedOption, hasTimestam
   }, [fontSize, lineSpacing, settingsLoaded]);
 
   useEffect(() => {
-    const current = searchParams.get("option");
-    const nextOption = selectedOption === "burmese" ? null : selectedOption;
-    if (current !== nextOption || searchParams.getAll("option").length > 1) {
-      const params = new URLSearchParams(searchParams.toString());
-      if (nextOption === null) params.delete("option");
-      else params.set("option", nextOption);
-      const query = params.toString();
-      replace(query ? `${pathname}?${query}` : pathname, {scroll: false});
-    }
+    const url = lyricsModeUrl(pathname, searchParams.toString(), window.location.hash, selectedOption);
+    if (url !== null) window.history.replaceState(null, "", url);
     try { localStorage.setItem("RomanizedMM_lyricsType", selectedOption); } catch { /* Storage is optional. */ }
-  }, [selectedOption, replace, pathname, searchParams]);
+  }, [selectedOption, pathname, searchParams]);
 
 
   return (

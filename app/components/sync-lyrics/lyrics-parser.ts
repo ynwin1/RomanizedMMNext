@@ -23,3 +23,11 @@ export function parseLyricsWithTimestamps(value: string): ParsedLyric[] {
     };
   });
 }
+
+/** Latest started legacy lyric, or no highlight before the first timestamp. */
+export function activeLegacyLyricIndex(lyrics: readonly ParsedLyric[], seconds: number): number {
+  for (let i = lyrics.length - 1; i >= 0; i--) {
+    if (lyrics[i].startTime >= 0 && lyrics[i].startTime <= seconds) return i;
+  }
+  return -1;
+}
