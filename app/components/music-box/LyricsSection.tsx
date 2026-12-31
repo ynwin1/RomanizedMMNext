@@ -2,21 +2,22 @@
 import React, {useEffect, useState} from "react";
 import {usePathname, useRouter, useSearchParams} from "next/navigation";
 import {useTranslations} from "next-intl";
+import LyricsPanels from "./LyricsPanels";
+import { LYRIC_MODES as modes, type LyricsMode } from "../sync-lyrics/lyrics-mode";
 
 interface LyricsSectionProps {
   romanized: string;
   burmese: string;
   meaning: string;
-  selectedOption: string;
+  selectedOption: LyricsMode;
   hasTimestamps: boolean;
   syncAvailable?: boolean;
   syncEnabled?: boolean;
   onSyncToggle?: () => void;
   customRenderer: (lyrics: string) => React.ReactNode;
-  onOptionChange: (option: string) => void;
+  onOptionChange: (option: LyricsMode) => void;
 }
 
-const modes = ["romanized", "burmese", "meaning"] as const;
 const FONT_MIN = 12;
 const FONT_MAX = 32;
 const LINE_MIN = 1.2;
@@ -67,24 +68,23 @@ const LyricsSection = ({romanized, burmese, meaning, selectedOption, hasTimestam
   useEffect(() => {
     const current = searchParams.get("option");
     const nextOption = selectedOption === "burmese" ? null : selectedOption;
-    if (current !== nextOption) {
+    if (current !== nextOption || searchParams.getAll("option").length > 1) {
       const params = new URLSearchParams(searchParams.toString());
       if (nextOption === null) params.delete("option");
       else params.set("option", nextOption);
       const query = params.toString();
       replace(query ? `${pathname}?${query}` : pathname, {scroll: false});
     }
-    localStorage.setItem("RomanizedMM_lyricsType", selectedOption);
+    try { localStorage.setItem("RomanizedMM_lyricsType", selectedOption); } catch { /* Storage is optional. */ }
   }, [selectedOption, replace, pathname, searchParams]);
 
-  const chosenLyrics = selectedOption === "romanized" ? romanized : selectedOption === "burmese" ? burmese : meaning;
 
   return (
     <section aria-label={translator("lyrics")} className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-3 sm:px-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div role="group" aria-label="Lyrics language" className="grid grid-cols-3 border-b border-theme-border">
           {modes.map(mode => (
-            <button key={mode} type="button" aria-pressed={selectedOption === mode}
+            <button key={mode} type="button" aria-pressed={selectedOption === mode} aria-controls={`lyrics-panel-${mode}`}
               onClick={() => onOptionChange(mode)}
               className={`min-h-11 border-b-2 px-2 py-3 text-sm font-semibold transition-colors sm:px-5 ${
                 selectedOption === mode ? "border-accent text-foreground" : "border-transparent text-muted hover:text-foreground"
@@ -132,11 +132,14 @@ const LyricsSection = ({romanized, burmese, meaning, selectedOption, hasTimestam
         </button>
       </div>}
       {hasTimestamps && <p className="text-center text-xs leading-relaxed text-muted">{translator("sync")}</p>}
-      <h2 className="text-center text-2xl font-semibold tracking-tight text-foreground">{translator("lyrics")}</h2>
-      <div className="min-w-0 whitespace-pre-wrap break-words border border-theme-border bg-surface px-4 py-6 text-left text-foreground sm:px-8 sm:py-8 sm:text-center"
-        style={{fontSize: `${fontSize}px`, lineHeight: lineSpacing}}>
-        {customRenderer(chosenLyrics)}
-      </div>
+      <LyricsPanels
+        lyrics={{romanized, burmese, meaning}}
+        selectedOption={selectedOption}
+        headings={{romanized: translator("romanizedHeading"), burmese: translator("burmeseHeading"), meaning: translator("meaningHeading")}}
+        unavailable={translator("lyricsUnavailable")}
+        style={{fontSize: `${fontSize}px`, lineHeight: lineSpacing}}
+        renderActive={customRenderer}
+      />
     </section>
   );
 };

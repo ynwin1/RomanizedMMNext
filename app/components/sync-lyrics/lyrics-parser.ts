@@ -1,3 +1,5 @@
+import { normalizeLyricsMode } from "./lyrics-mode";
+
 export interface ParsedLyric {
   text: string;
   startTime: number;
@@ -7,9 +9,7 @@ export function selectLyricsText(
   lyrics: { romanized: string; burmese: string; meaning: string },
   selectedOption: string,
 ): string {
-  if (selectedOption === "romanized") return lyrics.romanized;
-  if (selectedOption === "meaning") return lyrics.meaning;
-  return lyrics.burmese;
+  return lyrics[normalizeLyricsMode(selectedOption)];
 }
 
 /** Pure parsing, safe to execute on the server before hydration. */
