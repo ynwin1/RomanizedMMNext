@@ -1,3 +1,4 @@
+import { publicPageSeo } from "@/app/lib/public-page-seo";
 import Link from "next/link";
 import SearchBar from "@/app/components/searchbar/SearchBar";
 import HomeVideo from "@/app/components/home/HomeVideo";
@@ -13,30 +14,14 @@ import {Metadata} from "next";
 // Recent songs require database data at request time, not at build time.
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-    title: "Home",
-    description: "Welcome to RomanizedMM! Discover the lyrics of your favorite Myanmar songs here!",
-    keywords: "Myanmar, song, lyrics, Romanized, Burmese, music, romanization, Myanmar songs, Myanmar music, Myanmar lyrics",
-    category: "Music",
-    creator: "RomanizedMM",
-    publisher: "RomanizedMM",
-    openGraph: {
-        title: "RomanizedMM",
-        description: "Discover the lyrics of your favorite Myanmar songs and sing along!",
-        type: "website",
-        url: "https://www.romanizedmm.com",
-        siteName: "RomanizedMM",
-        images: [
-            {
-                url: "https://i.imgur.com/YqMt5kd.png",
-                width: 800,
-                height: 600,
-                alt: "RomanizedMM",
-            },
-        ],
-        alternateLocale: ["en", "my"],
-        locale: "en",
-    }
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+    const { locale } = await params;
+    return {
+        ...publicPageSeo("home", locale),
+        category: "Music",
+        creator: "RomanizedMM",
+        publisher: "RomanizedMM",
+    };
 }
 
 interface HomeProps {

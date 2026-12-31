@@ -1,3 +1,4 @@
+import { publicPageSeo } from "@/app/lib/public-page-seo";
 import Link from "next/link";
 import SongDiscoveryTabs from "@/app/components/catalogue/SongDiscoveryTabs";
 import {setRequestLocale} from "next-intl/server";
@@ -6,7 +7,10 @@ import {isMoodId} from "@/modules/songs/application/mood-discovery";
 import {discoverMoodSongs} from "@/modules/songs";
 import type {Metadata} from "next";
 export const revalidate=300;
-export const metadata:Metadata={title:"Discover songs by mood | RomanizedMM",description:"Discover Burmese songs through their moods."};
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+    const { locale } = await params;
+    return publicPageSeo("moods", locale);
+}
 const faces:Record<string,string>={
  romantic:"🥰",nostalgic:"🥹",heartbroken:"😢",celebratory:"🥳",peaceful:"😌",energetic:"🤩",
  melancholic:"😔",hopeful:"😊",confident:"😎",angry:"😠",longing:"🥺",dreamy:"🌙",anxious:"😰",

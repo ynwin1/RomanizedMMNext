@@ -31,12 +31,23 @@ test("song page smoke: metadata renders from SongService data", async (t) => {
     },
   );
 
-  assert.match(String(metadata.title), /စမ်းသပ်သီချင်း \(Test Song\) Lyrics/);
-  assert.match(String(metadata.description), /V2 မြန်မာစာ metadata source/);
+  assert.equal(metadata.title, "Test Song (စမ်းသပ်သီချင်း) Lyrics – Test Artist");
+  assert.match(String(metadata.description), /romanized pronunciation and English meaning/);
+  assert.doesNotMatch(String(metadata.description), /V2 မြန်မာစာ metadata source/);
+  assert.equal(metadata.openGraph?.title, metadata.title);
+  assert.equal(metadata.openGraph?.description, metadata.description);
   assert.equal(
     metadata.alternates?.canonical,
     "https://www.romanizedmm.com/en/song/TestSong/17",
   );
+
+  const burmese = await generateSongMetadata({
+    params: Promise.resolve({ locale: "my", id: "17", name: "TestSong" }),
+    searchParams: Promise.resolve({}),
+  });
+  assert.equal(burmese.title, "စမ်းသပ်သီချင်း (Test Song) သီချင်းစာသား – Test Artist");
+  assert.match(String(burmese.description), /အင်္ဂလိပ်ဘာသာပြန်/);
+  assert.equal(burmese.alternates?.canonical, "https://www.romanizedmm.com/my/song/TestSong/17");
 });
 
 test("song metadata skips database lookups for malformed IDs", async (t) => {
@@ -59,6 +70,7 @@ test("artist page smoke: metadata renders from ArtistService data", async (t) =>
     slug: "test-artist",
     imageLink: "https://example.com/artist.jpg",
     biography: "A test biography",
+    biographyMy: "မြန်မာအဆိုတော်တစ်ဦး",
     type: "solo",
     musicGenre: ["Pop"],
     songs: [17],
@@ -70,11 +82,22 @@ test("artist page smoke: metadata renders from ArtistService data", async (t) =>
     searchParams: Promise.resolve({}),
   });
 
-  assert.equal(metadata.title, "Test Artist");
+  assert.equal(metadata.title, "Test Artist Songs & Lyrics");
+  assert.match(String(metadata.description), /A test biography/);
+  assert.equal(metadata.openGraph?.title, metadata.title);
   assert.equal(
     metadata.alternates?.canonical,
     "https://www.romanizedmm.com/en/artist/test-artist",
   );
+
+  const burmese = await generateArtistMetadata({
+    params: Promise.resolve({ locale: "my", slug: "test-artist" }),
+    searchParams: Promise.resolve({}),
+  });
+  assert.equal(burmese.title, "Test Artist သီချင်းများ");
+  assert.match(String(burmese.description), /မြန်မာအဆိုတော်တစ်ဦး/);
+  assert.doesNotMatch(String(burmese.description), /A test biography/);
+  assert.equal(burmese.alternates?.canonical, "https://www.romanizedmm.com/my/artist/test-artist");
 });
 
 

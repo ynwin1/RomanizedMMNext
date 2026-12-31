@@ -1,3 +1,4 @@
+import { publicPageSeo } from "@/app/lib/public-page-seo";
 import type {Metadata} from "next";
 import Link from "next/link";
 import {notFound} from "next/navigation";
@@ -26,12 +27,8 @@ type Props = {
 
 export async function generateMetadata({params}: Pick<Props, "params">): Promise<Metadata> {
   const {locale} = await params;
-  const burmese = locale === "my";
   return {
-    title: burmese ? "မြန်မာသီချင်း Playlist များ" : "Burmese Music Playlists",
-    description: burmese
-      ? "မြန်မာသီချင်းအမျိုးအစားအလိုက် ရွေးချယ်ထားသော Playlist များကို ရှာဖွေနားဆင်ပါ။"
-      : "Discover curated Burmese music playlists by genre. Explore Myanmar pop, rock, hip-hop, and more.",
+    ...publicPageSeo("playlists", locale),
     alternates: {
       canonical: `https://www.romanizedmm.com/${locale}/playlists`,
       languages: {en: "https://www.romanizedmm.com/en/playlists", my: "https://www.romanizedmm.com/my/playlists"},

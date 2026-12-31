@@ -1,3 +1,4 @@
+import { publicPageSeo } from "@/app/lib/public-page-seo";
 import React from 'react';
 import Trivia from "@/app/components/guess-the-song/Trivia";
 import Player from "@/app/components/video-player/Player";
@@ -9,24 +10,10 @@ import { logger } from "@/infrastructure/logging/logger";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-    title: 'Guess The Song',
-    description: 'Test your knowledge of Myanmar songs by guessing the songs!',
-    openGraph: {
-        title: 'Guess The Song',
-        description: 'Test your knowledge of Myanmar songs by guessing the songs!',
-        images: [
-            {
-                url: 'https://i.imgur.com/epALhvr.png',
-                width: 800,
-                height: 600,
-                alt: 'Guess The Song',
-            }
-        ],
-        type: 'website',
-        siteName: 'RomanizedMM',
-    }
-};
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+    const { locale } = await params;
+    return publicPageSeo("guessSong", locale);
+}
 
 const Page = async () => {
     let allSongs = [];

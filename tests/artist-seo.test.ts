@@ -36,3 +36,18 @@ test("artist JSON-LD escapes HTML-sensitive strings while preserving parsed JSON
   assert.doesNotMatch(serialized, /</);
   assert.equal(JSON.parse(serialized).description, "</script><script>alert(1)</script>");
 });
+
+test("artist titles describe the songs catalogue and bios follow the locale", () => {
+  const bilingual = { ...artist, biographyMy: "မြန်မာအဆိုတော်တစ်ဦး ဖြစ်ပါသည်။" };
+  const en = artistSeo(bilingual, "en");
+  const my = artistSeo(bilingual, "my");
+  assert.equal(en.title, "Example Burmese Singer Songs & Lyrics");
+  assert.equal(my.title, "Example Burmese Singer သီချင်းများ");
+  assert.match(en.description, /A singer from Myanmar/);
+  assert.match(my.description, /မြန်မာအဆိုတော်တစ်ဦး/);
+  assert.doesNotMatch(my.description, /A singer from Myanmar/);
+  assert.doesNotMatch(artistSeo(artist, "my").description, /A singer from Myanmar/);
+  const long = artistSeo({ ...artist, biography: "A long biography ".repeat(50) }, "en");
+  assert.ok(long.description.length <= 160);
+  assert.equal(long.entity.description, "A long biography ".repeat(50));
+});

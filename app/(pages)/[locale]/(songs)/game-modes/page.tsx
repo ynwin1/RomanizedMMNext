@@ -1,25 +1,12 @@
+import { publicPageSeo } from "@/app/lib/public-page-seo";
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { Metadata } from 'next';
 
-export const metadata: Metadata = {
-  title: 'Game Modes',
-  description: 'All the music games on RomanizedMM; whether it\'s Guess The Lyrics or Guess The Song',
-  openGraph: {
-      title: 'Guess The Lyrics',
-      description: 'Test your knowledge of Myanmar songs by guessing the lyrics of the songs!',
-      images: [
-          {
-              url: 'https://i.imgur.com/epALhvr.png',
-              width: 800,
-              height: 600,
-              alt: 'Guess The Lyrics',
-          }
-      ],
-      type: 'website',
-      siteName: 'RomanizedMM',
-  }
-};
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+    const { locale } = await params;
+    return publicPageSeo("games", locale);
+}
 
 export default async function GameModesPage() {
   const t = await getTranslations('GameModes');

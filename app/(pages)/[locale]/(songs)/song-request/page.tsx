@@ -1,3 +1,4 @@
+import { publicPageSeo } from "@/app/lib/public-page-seo";
 import {Metadata} from "next";
 import {getTranslations} from "next-intl/server";
 import Link from "next/link";
@@ -6,10 +7,10 @@ import {extractSongName, formatSongNameForURL} from "@/app/lib/utils";
 import {songRequestService} from "@/modules/requests";
 import {songService} from "@/modules/songs";
 
-export const metadata: Metadata = {
-    title: 'Song Request',
-    description: 'Request a song to be added to the RomanizedMM website!'
-};
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+    const { locale } = await params;
+    return publicPageSeo("request", locale);
+}
 
 type SongRequestPageProps = {
     params: Promise<{locale: string}>;
