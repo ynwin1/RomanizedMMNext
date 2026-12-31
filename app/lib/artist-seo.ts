@@ -2,9 +2,12 @@ import type { ArtistEntity } from "@/modules/artists/domain/artist.types";
 import { jsonLdScriptValue } from "@/app/lib/song-seo";
 import { metadataText } from "@/app/lib/seo-text";
 
-import { artistPath, localizedAlternates, localizedUrl } from "@/app/lib/seo-urls";
+import { artistPath, localizedAlternates, localizedUrl, songPath } from "@/app/lib/seo-urls";
+import { artistEntityId, artistSchemaType, entityReference, httpsUrl, pageEntity, recordingId, structuredGraph, uniqueHttpsUrls } from "@/app/lib/structured-data";
 
-export function artistSeo(artist: ArtistEntity, locale: string) {
+type ListedSong = { mmid: number; songName: string };
+
+export function artistSeo(artist: ArtistEntity, locale: string, listedSongs: readonly ListedSong[] = []) {
   const path = artistPath(artist.slug);
   const { canonical, languages: alternateLanguages } = localizedAlternates(path, locale);
   const isBurmese = locale === "my";
@@ -14,26 +17,48 @@ export function artistSeo(artist: ArtistEntity, locale: string) {
     : `Explore songs and lyrics by ${artist.name}.`;
   const description = metadataText(bio ? `${intro} ${bio}` : intro);
   const socials = artist.socials
-    ? [artist.socials.facebook, artist.socials.instagram, artist.socials.youtube, artist.socials.spotify, artist.socials.appleMusic]
-      .filter((value): value is string => typeof value === "string" && /^https:\/\//.test(value))
+    ? uniqueHttpsUrls([artist.socials.facebook, artist.socials.instagram, artist.socials.youtube, artist.socials.spotify, artist.socials.appleMusic])
     : [];
+  const type = artistSchemaType(artist.type);
+  const id = artistEntityId(artist.slug);
+  // Match the biography that is actually displayed, including the English fallback.
+  const visibleBio = bio || artist.biography?.trim();
+  const image = httpsUrl(artist.imageLink);
+  const title = isBurmese ? `${artist.name} သီချင်းများ` : `${artist.name} Songs & Lyrics`;
+  const seen = new Set<number>();
+  const songs = listedSongs.flatMap(song => {
+    if (!Number.isSafeInteger(song.mmid) || song.mmid <= 0 || !song.songName.trim() || seen.has(song.mmid)) return [];
+    seen.add(song.mmid);
+    return [{
+      "@type": "MusicRecording",
+      "@id": recordingId(song.songName, song.mmid),
+      name: song.songName,
+      url: localizedUrl(locale, songPath(song.songName, song.mmid)),
+    }];
+  });
   const entity = {
     "@context": "https://schema.org",
-    "@type": artist.type?.toLowerCase() === "band" ? "MusicGroup" : "Person",
-    "@id": `${localizedUrl("en", path)}#artist`,
+    "@type": type,
+    "@id": id,
+    mainEntityOfPage: entityReference(`${canonical}#webpage`),
     name: artist.name,
     url: canonical,
-    ...(artist.biography ? { description: artist.biography } : {}),
-    ...(artist.imageLink ? { image: artist.imageLink } : {}),
-    ...(artist.musicGenre?.length ? { genre: artist.musicGenre } : {}),
+    ...(visibleBio ? { description: visibleBio } : {}),
+    ...(image ? { image } : {}),
+    ...(type === "MusicGroup" && artist.musicGenre?.length ? { genre: artist.musicGenre } : {}),
     ...(socials.length ? { sameAs: socials } : {}),
   };
+  const graph = structuredGraph({
+    ...pageEntity(canonical, locale, title, description, id),
+    ...(songs.length ? { mentions: songs } : {}),
+  }, entity);
   return {
-    title: isBurmese ? `${artist.name} သီချင်းများ` : `${artist.name} Songs & Lyrics`,
+    title,
     description,
     canonical,
     alternateLanguages,
     entity,
+    graph,
   };
 }
 
