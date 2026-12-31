@@ -6,32 +6,45 @@ import type {
 
 const MYANMAR_SCRIPT = /[\u1000-\u109F\uA9E0-\uA9FF\uAA60-\uAA7F]/u;
 
-function lowercaseSentenceStartLines(lines: GeneratedLyricLine[]): number[] {
-  const invalid = new Set<number>();
+/** Visit the first Latin letter at every detected sentence boundary.
+ * Keep continuation lines, punctuation, and empty stanza breaks unchanged.
+ */
+function mapSentenceStarts(
+  lines: GeneratedLyricLine[],
+  visit: (character: string, index: number) => string,
+): GeneratedLyricLine[] {
   let startsSentence = true;
-
-  for (const line of lines) {
+  return lines.map(line => {
     if (line.text === "") {
       startsSentence = true;
-      continue;
+      return line;
     }
-
+    let text = "";
     for (const character of line.text) {
       if (/[A-Za-z]/.test(character)) {
-        if (startsSentence && character !== character.toUpperCase()) {
-          invalid.add(line.index);
-        }
+        text += startsSentence ? visit(character, line.index) : character;
         startsSentence = false;
-        continue;
-      }
-
-      if (/[.!?]/.test(character)) {
-        startsSentence = true;
+      } else {
+        text += character;
+        if (/[.!?]/.test(character)) startsSentence = true;
       }
     }
-  }
+    return { ...line, text };
+  });
+}
 
+function lowercaseSentenceStartLines(lines: GeneratedLyricLine[]): number[] {
+  const invalid = new Set<number>();
+  mapSentenceStarts(lines, (character, index) => {
+    if (character !== character.toUpperCase()) invalid.add(index);
+    return character;
+  });
   return [...invalid];
+}
+
+/** Correct formatting only; never change original Burmese, line alignment or meaning. */
+export function capitalizeGeneratedSentenceStarts(lines: GeneratedLyricLine[]): GeneratedLyricLine[] {
+  return mapSentenceStarts(lines, character => character.toUpperCase());
 }
 
 function lineIssues(

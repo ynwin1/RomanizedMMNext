@@ -133,3 +133,22 @@ test("content generation service rejects invalid or multiline editorial output",
   }));
   await assert.rejects(() => multiline.generateEditorialMetadata(input), InvalidGeneratedContentError);
 });
+
+test("English capitalization is repaired locally without a second provider call and without changing the Burmese source", async () => {
+  const original = structuredClone(input);
+  const provider = new FakeContentGenerationProvider({
+    meaning: { lines: [
+      { index: 0, text: "hello there. how are you?" },
+      { index: 1, text: "" },
+      { index: 2, text: "i am well." },
+    ] },
+  });
+  const result = await new ContentGenerationService(provider).translateMeaning(input);
+  assert.deepEqual(result.lines, [
+    { index: 0, text: "Hello there. How are you?" },
+    { index: 1, text: "" },
+    { index: 2, text: "I am well." },
+  ]);
+  assert.equal(provider.meaningCalls, 1);
+  assert.deepEqual(input, original);
+});

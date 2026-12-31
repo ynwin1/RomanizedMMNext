@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  capitalizeGeneratedSentenceStarts,
   evaluateCompleteGeneratedContent,
   evaluateEditorialContent,
   evaluateGeneratedLines,
@@ -89,4 +90,22 @@ test("editorial quality eval rejects line breaks", () => {
 
   assert.equal(report.valid, false);
   assert.deepEqual(report.issues.map(issue => issue.code), ["about_multiline"]);
+});
+
+test("sentence capitalization repairs only detected starts and preserves line structure and input", () => {
+  const lines = [
+    { index: 0, text: "  i can see" },
+    { index: 1, text: "the stars. and the moon!" },
+    { index: 2, text: "" },
+    { index: 3, text: '"another evening."' },
+  ];
+  const corrected = capitalizeGeneratedSentenceStarts(lines);
+  assert.deepEqual(corrected, [
+    { index: 0, text: "  I can see" },
+    { index: 1, text: "the stars. And the moon!" },
+    { index: 2, text: "" },
+    { index: 3, text: '"Another evening."' },
+  ]);
+  assert.equal(lines[0].text, "  i can see");
+  assert.equal(evaluateGeneratedLines("meaning", corrected).valid, true);
 });
