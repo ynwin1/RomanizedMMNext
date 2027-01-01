@@ -21,14 +21,14 @@ import { resolveMoodometerModel } from "@/integrations/ai/openai-config";
 import { SongService } from "./application/song.service";
 import { LyricTimingService } from "./application/lyric-timing.service";
 import { MongoLyricTimingRepository } from "./infrastructure/lyric-timing.repository";
-import { MongoSongRepository } from "./infrastructure/song.repository";
+import { MongoCanonicalSongRepository } from "./infrastructure/canonical-song.repository";
 import { loadRawLyricTimingTrack } from "./infrastructure/lyric-timing.repository";
 import { MongoRomanizationReferenceSource } from "./infrastructure/mongo-romanization-reference.source";
 
 import { listArtistIdentities } from "@/modules/artists";
 import { resolveSongArtistCredits } from "./application/song-artist-resolution";
 
-const songRepository = new MongoSongRepository();
+const songRepository = new MongoCanonicalSongRepository();
 
 export const songService = new SongService(songRepository, async credits => resolveSongArtistCredits(credits, await listArtistIdentities()));
 export const songCoverService = new SongCoverService(

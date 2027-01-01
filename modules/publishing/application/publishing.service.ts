@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { ArtistService } from "@/modules/artists/application/artist.service";
 import type { ContentDraftRecord } from "@/modules/content-drafts";
 import type { ContentDraftService } from "@/modules/content-drafts/application/content-draft.service";
 import type { IngestionService } from "@/modules/ingestions/application/ingestion.service";
@@ -115,7 +114,6 @@ export class PublishingService {
       SongService,
       "getPublishedByIngestion" | "getNextMmid" | "createPublishedSong"
     >,
-    private readonly artists: Pick<ArtistService, "addSongReference">,
     private readonly requests: Pick<SongRequestService, "getAdminDetail" | "fulfillWithSong">,
   ) {}
 
@@ -144,12 +142,7 @@ export class PublishingService {
     }
     if (!song) song = await this.createSongWithRetry(draft, ingestion.id, updatedBy);
 
-    for (const artist of draft.artists) {
-      if (artist.kind === "resolved") {
-        await this.artists.addSongReference(artist.slug, song.mmid, updatedBy);
-      }
-    }
-
+    // Artist links are committed with new songs. A retry must not derive new links from a mutable draft.
     if (request.status === "accepted" && updatedBy) {
       // Same completion/outbox operation as direct admin song creation.
       await this.requests.fulfillWithSong(request.id, song.mmid, updatedBy);

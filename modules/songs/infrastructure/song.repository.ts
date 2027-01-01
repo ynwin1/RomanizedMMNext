@@ -1,3 +1,4 @@
+import type { ClientSession } from "mongoose";
 import type { CreateSongInput, SongContentInput } from "../application/song.validation";
 import type { SongEditRecord } from "../application/song.dto";
 import { DuplicatePublishedSongError, DuplicateSongError } from "../application/song-write.error";
@@ -57,10 +58,11 @@ function toEntity(song: SongPersistenceRecord): SongEntity {
 }
 
 export class MongoSongRepository implements ISongRepository {
-  async create(input: CreateSongInput, updatedBy?: string): Promise<SongEntity> {
+  async create(input: CreateSongInput, updatedBy?: string, session?: ClientSession): Promise<SongEntity> {
     await connectDB();
     try {
-      const song = await Song.create({ ...input, ...(updatedBy ? { updatedBy } : {}) });
+      const document = { ...input, ...(updatedBy ? { updatedBy } : {}) };
+      const song = session ? (await Song.create([document], { session }))[0] : await Song.create(document);
       return toEntity(song.toObject());
     } catch (error) {
       if (
@@ -83,14 +85,12 @@ export class MongoSongRepository implements ISongRepository {
     input: CreateSongInput,
     sourceIngestionId: string,
     updatedBy?: string,
+    session?: ClientSession,
   ): Promise<SongEntity> {
     await connectDB();
     try {
-      const song = await Song.create({
-        ...input,
-        sourceIngestionId,
-        ...(updatedBy ? { updatedBy } : {}),
-      });
+      const document = { ...input, sourceIngestionId, ...(updatedBy ? { updatedBy } : {}) };
+      const song = session ? (await Song.create([document], { session }))[0] : await Song.create(document);
       return toEntity(song.toObject());
     } catch (error) {
       if (
@@ -121,13 +121,14 @@ export class MongoSongRepository implements ISongRepository {
     return (latest?.mmid ?? 0) + 1;
   }
 
-  async findForEdit(mmid: number): Promise<SongEditRecord | null> {
+  async findForEdit(mmid: number, session?: ClientSession): Promise<SongEditRecord | null> {
     await connectDB();
-    const song = await Song.findOne({ mmid }).lean();
+    const query = Song.findOne({ mmid });
+    const song = await (session ? query.session(session) : query).lean();
     return song ? { ...toEntity(song), revision: song.__v ?? 0 } : null;
   }
 
-  async update(mmid: number, revision: number, input: SongContentInput, updatedBy?: string): Promise<SongEntity | null> {
+  async update(mmid: number, revision: number, input: SongContentInput, updatedBy?: string, session?: ClientSession): Promise<SongEntity | null> {
     await connectDB();
     const optionalFields = ["albumName", "spotifyTrackId", "spotifyLink", "appleMusicLink", "youtubeLink", "imageLink", "requestedBy", "songStoryEn", "songStoryMy"] as const;
     const unset: Record<string, 1> = {};
@@ -139,7 +140,7 @@ export class MongoSongRepository implements ISongRepository {
     const song = await Song.findOneAndUpdate(
       { mmid, ...versionFilter },
       { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}), $inc: { __v: 1 } },
-      { new: true, runValidators: true, upsert: false },
+      { new: true, runValidators: true, upsert: false, ...(session ? { session } : {}) },
     ).lean();
     return song ? toEntity(song) : null;
   }

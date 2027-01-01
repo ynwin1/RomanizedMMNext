@@ -17,3 +17,5 @@ export { repairArtistSongReferences } from "./infrastructure/artist-association-
 export { listArtistIdentities } from "./infrastructure/artist-identity.repository";
 export { planMinimalArtist, searchArtistIdentities } from "./application/artist-identity";
 export type { ArtistIdentity } from "./application/artist-identity";
+export { readArtistLinkProfiles, updateArtistSongLink } from "./infrastructure/artist-song-links.repository";
+export type { ArtistLinkProfile } from "./infrastructure/artist-song-links.repository";
