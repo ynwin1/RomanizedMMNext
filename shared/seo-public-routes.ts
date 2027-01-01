@@ -25,7 +25,8 @@ export function isAnonymousSeoRoute(pathname: string): boolean {
   const path = match[2].replace(/\/$/, "");
   return PUBLIC_PAGE_PATHS.has(path) ||
     /^\/song\/[^/]+\/[^/]+$/.test(path) ||
-    /^\/artist\/[^/]+$/.test(path);
+    /^\/artist\/[^/]+$/.test(path) ||
+    /^\/artist\/[a-z0-9]+(?:-[a-z0-9]+)*\/suggest$/.test(path);
 }
 
 /** These machine-readable resources have no locale and never require Clerk. */

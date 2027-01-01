@@ -180,6 +180,11 @@ export default async function Page({params, searchParams}: Params) {
           <Biography biography={biography} locale={locale} />
         </section>}
 
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-theme-border pt-5 text-sm">
+          <span className="text-muted">{locale === "my" ? "အချက်အလက် ဖြည့်စွက်လိုပါသလား။" : "Know something we missed?"}</span>
+          <Link href={artistPath + "/suggest"} className="font-medium text-accent underline">{locale === "my" ? "အချက်အလက် အကြံပြုရန်" : "Suggest an update"}</Link>
+        </div>
+
         <div className="mt-12 rounded-xl border border-theme-border bg-surface p-6 text-center sm:p-8">
           <h2 className="text-lg font-semibold sm:text-xl">{requestHeading}</h2>
           <Link href={`/${locale}/song-request`} className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-accent px-5 text-sm font-semibold text-on-accent hover:bg-accent-hover">{translator("request")}</Link>

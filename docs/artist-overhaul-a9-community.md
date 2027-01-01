@@ -1,0 +1,5 @@
+# A9 — Community artist corrections
+
+A public artist profile has a Suggest an update link. It opens a localized, noindex form for one factual field at a time, requiring a public source URL and confirmation that the detail is publicly shareable. No accounts are required (RomanizedMM's current public catalogue is anonymous). No artwork uploads, identities, slugs, song links, likes, ranking, or direct profile modifications are supported. The source is always tagged community, never artist-confirmed. Identical field/value/evidence is deduplicated by A6. A7 moderation is required before publication.
+
+Abuse protection is persisted in hourly atomic Mongo buckets: 100 attempts globally, 8 per trusted Vercel client identity, or 20 shared when client identity cannot be verified (including Render). Buckets expire; identities are HMAC-derived, not raw IPs. Config uses ARTIST_COMMUNITY_RATE_LIMIT_SECRET, COVER_RATE_LIMIT_SECRET, or the existing CLERK_SECRET_KEY. Missing secret/database fails closed. The source URL is displayed to the admin but never automatically fetched. No third-party moderation or CAPTCHA is added; monitor the queue and tune limits after deployment.
