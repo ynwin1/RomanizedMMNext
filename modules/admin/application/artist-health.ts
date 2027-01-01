@@ -187,7 +187,7 @@ export class ArtistHealthLimitError extends Error {
 }
 
 /** Authorization must succeed before either catalogue read runs. */
-export async function loadArtistHealth(dependencies: {
+export async function loadArtistHealthSnapshot(dependencies: {
   authorize: () => Promise<unknown>;
   listArtists: (limit: number) => Promise<AuditArtist[]>;
   listSongs: (limit: number) => Promise<AuditSong[]>;
@@ -196,5 +196,10 @@ export async function loadArtistHealth(dependencies: {
   const limit = ARTIST_HEALTH_RECORD_LIMIT;
   const [artists, songs] = await Promise.all([dependencies.listArtists(limit + 1), dependencies.listSongs(limit + 1)]);
   if (artists.length > limit || songs.length > limit) throw new ArtistHealthLimitError();
+  return { artists, songs };
+}
+
+export async function loadArtistHealth(dependencies: Parameters<typeof loadArtistHealthSnapshot>[0]) {
+  const { artists, songs } = await loadArtistHealthSnapshot(dependencies);
   return buildArtistHealth(artists, songs);
 }
