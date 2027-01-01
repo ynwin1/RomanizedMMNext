@@ -50,3 +50,6 @@ export interface AdminArtistRecord {
 export interface ArtistEditRecord extends ArtistEntity {
   revision: number;
 }
+
+/** Server-side identity projection for credit-derived directory coverage. */
+export type ArtistCatalogueProfile = ArtistCatalogueRecord & { id: string };

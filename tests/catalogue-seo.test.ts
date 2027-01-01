@@ -49,3 +49,13 @@ test("canonical song paths use the existing title slug and encode reserved chara
   assert.equal(path, "/song/A%23B%3F/17");
   assert.deepEqual(localizedAlternates(path,"my"),{canonical:"https://www.romanizedmm.com/my/song/A%23B%3F/17",languages:{en:"https://www.romanizedmm.com/en/song/A%23B%3F/17",my:"https://www.romanizedmm.com/my/song/A%23B%3F/17"}});
 });
+
+test("artist sort and coverage/type filters are crawlable but not separately indexed", () => {
+  for (const params of [{sort:"songs"}, {coverage:"with-songs"}, {coverage:"without-songs"}, {type:"Band"}]) {
+    const meta = catalogueSeo("artists", "en", params);
+    assert.ok("robots" in meta);
+    assert.deepEqual(meta.robots, {index:false, follow:true});
+    assert.equal("alternates" in meta, false);
+  }
+  assert.deepEqual(catalogueSeo("artists", "en", {sort:"name", coverage:"all", type:""}), catalogueSeo("artists", "en", {}));
+});

@@ -1,13 +1,9 @@
-import { songService } from "@/modules/songs";
+import { cache } from "react";
+import { listArtistCatalogueCoverage, type ArtistCatalogueOptions } from "@/modules/songs";
+import { filterArtistCatalogue } from "@/modules/songs/application/artist-catalogue-coverage";
 
-export async function loadArtistCatalogueSongs(
-  artists: Array<{ songs: number[] }>,
-) {
-  const songMmids = Array.from(
-    new Set(artists.flatMap((artist) => artist.songs ?? [])),
-  );
-
-  return songMmids.length > 0
-    ? songService.getSongsByMmids(songMmids)
-    : [];
+// The metadata and page share one bounded projection per render.
+const coverage = cache(() => listArtistCatalogueCoverage());
+export async function getCatalogue(options: ArtistCatalogueOptions) {
+  return filterArtistCatalogue(await coverage(), options);
 }

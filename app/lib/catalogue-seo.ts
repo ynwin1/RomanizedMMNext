@@ -1,11 +1,11 @@
 import { publicPageSeo } from "@/app/lib/public-page-seo";
-import { parseCatalogueParams, isIndexableCatalogueView, type CatalogueKind, type CatalogueParams } from "@/app/lib/catalogue-params";
+import { parseCatalogueParams, isIndexableCatalogueView, parseArtistCatalogueOptions, isIndexableArtistCatalogueView, type CatalogueKind, type CatalogueParams } from "@/app/lib/catalogue-params";
 
 /** Distinct pages have distinct content, so never canonicalize page 2 to page 1. */
 export function catalogueSeo(kind: CatalogueKind, locale: string, raw: CatalogueParams, totalPages?: number) {
   const metadata = publicPageSeo(kind, locale);
   const params = parseCatalogueParams(kind, raw);
-  if (!isIndexableCatalogueView(params) || (totalPages !== undefined && params.page > Math.max(1, totalPages))) {
+  if (!(kind === "artists" ? isIndexableArtistCatalogueView(parseArtistCatalogueOptions(raw)) : isIndexableCatalogueView(params)) || (totalPages !== undefined && params.page > Math.max(1, totalPages))) {
     const { alternates: _alternates, ...rest } = metadata;
     return { ...rest, robots: { index: false, follow: true } };
   }

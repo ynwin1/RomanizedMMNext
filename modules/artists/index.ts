@@ -31,3 +31,4 @@ export async function ensureMinimalArtistProfile(name: string, actor: string) {
   return { id: artist.id, name: artist.name, slug: artist.slug };
 }
 export { mergeArtistProfiles, hasArchivedArtistRedirects } from "./infrastructure/artist-merge.repository";
+export { listArtistCatalogueProfiles } from "./infrastructure/artist-identity.repository";

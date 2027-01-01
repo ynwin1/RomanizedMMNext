@@ -133,3 +133,5 @@ export { listSongsForArtistHealth } from "./infrastructure/song-artist-health.re
 export { repairSongArtistCredits } from "./infrastructure/song-artist-repair.repository";
 export { getArtistDiscography } from "./infrastructure/artist-discography.repository";
 export type { ArtistDiscography, ArtistCollaborator } from "./application/artist-discography";
+export { listArtistCatalogueCoverage } from "./infrastructure/artist-catalogue-coverage.repository";
+export type { ArtistCatalogueEntry, ArtistCatalogueOptions } from "./application/artist-catalogue-coverage";
