@@ -29,7 +29,7 @@ const authenticatedMiddleware = clerkMiddleware(async (_auth, request) => {
 });
 
 export default function middleware(request: NextRequest, event: NextFetchEvent) {
-  if (isPublicSeoAssetRoute(request.nextUrl.pathname)) return NextResponse.next();
+  if (request.nextUrl.pathname === "/artist-intake" || isPublicSeoAssetRoute(request.nextUrl.pathname)) return NextResponse.next();
 
   // Public page HTML must be fetchable without Clerk's document-navigation
   // handshake, even when Accept: text/html and no browser cookies are sent.

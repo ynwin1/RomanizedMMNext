@@ -23,7 +23,7 @@ export default async function ArtistResearchPage({ params }: { params: Promise<{
     !artist.origin?.length && "Origins",
   ].filter(Boolean);
   return <section className="space-y-6">
-    <Link className="underline text-sm" href={`/admin/artists/${slug}/edit`}>Back to artist</Link>
+    <div className="flex gap-4"><Link className="underline text-sm" href={`/admin/artists/${slug}/edit`}>Back to artist</Link><Link className="underline text-sm" href={`/admin/artists/${slug}/outreach`}>Artist outreach</Link></div>
     <div><h1 className="text-3xl font-bold">Research {artist.name}</h1>
       {!!missing.length && <p className="mt-2 text-sm text-zinc-400">Missing: {missing.join(" · ")}</p>}</div>
     <ResearchForms slug={slug} spotify={artist.socials?.spotify} />
