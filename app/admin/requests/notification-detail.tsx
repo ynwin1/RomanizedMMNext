@@ -20,16 +20,16 @@ export default function NotificationDetail({ id, detail }: { id: string; detail:
       <p className="font-medium">{notificationStatusLabel(n.status)}</p>
       {n.status === "sent" && <p className="text-sm text-zinc-400">Accepted by the provider; inbox delivery is not confirmed.</p>}
       {(n.status === "uncertain" || n.mayHaveSent) && <p className="text-sm text-amber-300">An attempt may have been accepted. Do not send a replacement without investigating the provider records.</p>}
-      {n.status === "pending" && <p className="text-sm text-zinc-400">Queued does not mean delivery is enabled. The worker's activation cutoff and availability determine eligibility.</p>}
+      {n.status === "pending" && <p className="text-sm text-zinc-400">Queued does not mean delivery is enabled. Email delivery must be enabled and the notification must be eligible for a manual attempt.</p>}
       <dl className="grid gap-2 text-sm sm:grid-cols-2">
         {[
           ["Queued", date(n.queuedAt)], ["Processing claims", String(n.attempts)],
-          ["First send attempt", date(n.firstAttemptAt)], ["Last send attempt", date(n.lastAttemptAt)],
+          ["Current delivery first attempt", date(n.firstAttemptAt)], ["Last send attempt", date(n.lastAttemptAt)],
           ["Next retry", date(n.nextAttemptAt)], ["Processing lease ends", date(n.status === "sending" ? n.leaseExpiresAt : undefined)],
           ["Accepted by provider", date(n.sentAt)], ["Last terminal outcome", date(n.finishedAt)],
           ["Provider cooldown until", date(n.providerPauseUntil)],
           ["Last failure", n.failureKind ? notificationFailureLabel(n.failureKind) : "—"],
-          ["Provider message ID", n.providerMessageId ?? "—"], ["Manual retry queued", date(n.manualRetryAt)],
+          ["Provider message ID", n.providerMessageId ?? "—"], ["Last manual retry", date(n.manualRetryAt)],
           ...(n.manualRetryBy ? [["Manual retry by", n.manualRetryBy]] : []),
         ].map(([name, value]) => <div key={name} className="break-words"><dt className="text-zinc-400">{name}</dt><dd>{value}</dd></div>)}
       </dl>
@@ -42,7 +42,9 @@ export default function NotificationDetail({ id, detail }: { id: string; detail:
           </li>)}
         </ul>
       </div>}
-      {n.status === "failed" && (detail.retryBlocked ? <p className="text-sm text-zinc-400">{detail.retryBlocked}</p> : <NotificationRetryForm id={id}/>)}
+      {["failed", "pending", "sending", "retry_wait"].includes(n.status) &&
+        (detail.retryBlocked ? <p className="text-sm text-zinc-400">{detail.retryBlocked}</p> :
+          <NotificationRetryForm key={detail.retryVersion} id={id} version={detail.retryVersion!} initial={n.status === "pending" && n.attempts === 0}/>)}
       {detail.preview && <details className="rounded-lg border border-zinc-800 p-3">
         <summary className="cursor-pointer font-medium">Preview current email</summary>
         <p className="my-3 text-sm text-zinc-400">Uses the current published song and template. This is not a stored copy of a previously sent email and does not send anything.</p>

@@ -137,3 +137,23 @@ test("fulfillWithSong accepts a retry of the same completed song without another
   await service.fulfillWithSong(id, 17, "admin");
   assert.equal(calls, 1);
 });
+
+test("fulfillment triggers delivery only after the new atomic completion; email failure never fails fulfillment", async () => {
+  let complete = false;
+  const events: string[] = [];
+  const service = new SongRequestService(repository({
+    fulfillAccepted: async () => {
+      if (complete) return false;
+      complete = true; events.push("committed"); return true;
+    },
+    findById: async () => ({ ...entity, status: "completed", fulfilledSongMmid: 17 }),
+  }), async requestId => {
+    assert.equal(requestId, id); assert.equal(complete, true);
+    events.push("attempt"); throw new Error("provider unavailable");
+  });
+  await service.fulfillWithSong(id, 17, "admin");
+  await service.fulfillWithSong(id, 17, "admin");
+  assert.deepEqual(events, ["committed", "attempt"]);
+  await assert.rejects(service.fulfillWithSong(id, 18, "admin"), SongRequestConflictError);
+  assert.deepEqual(events, ["committed", "attempt"]);
+});

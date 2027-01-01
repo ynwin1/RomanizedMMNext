@@ -137,7 +137,7 @@ test("admin list only projects non-private history fields, uses literal filter a
         return { limit: (limit: number) => {
           assert.equal(limit, 20);
           return { select: (projection: string) => {
-            assert.equal(projection, "songName artist fulfillmentNotification.status fulfillmentNotification.queuedAt fulfillmentNotification.attempts fulfillmentNotification.sentAt");
+            assert.equal(projection, "songName artist fulfillmentNotification.status fulfillmentNotification.queuedAt fulfillmentNotification.attempts fulfillmentNotification.sentAt fulfillmentNotification.mayHaveSent fulfillmentNotification.deliveryGeneration fulfillmentNotification.providerPauseUntil fulfillmentNotification.leaseExpiresAt");
             return { lean: async () => [{
               _id: id, songName: "Song", artist: "Artist", notifyEmail: "secret@example.com",
               fulfillmentNotification: { status: "failed", queuedAt: now, payloadFingerprint: "secret" },
@@ -148,19 +148,19 @@ test("admin list only projects non-private history fields, uses literal filter a
     } };
   });
   const page = await new MongoSongRequestNotificationRepository().listNotificationAdmin({ page: 2, limit: 20, q: "a.b", status: "failed" });
-  assert.deepEqual(page.items, [{ id, songName: "Song", artist: "Artist", status: "failed", queuedAt: now, attempts: 0, sentAt: undefined }]);
+  assert.deepEqual(page.items, [{ id, songName: "Song", artist: "Artist", status: "failed", queuedAt: now, attempts: 0, sentAt: undefined, retryVersion: undefined, providerPauseUntil: undefined }]);
 });
 
-test("manual retry uses conditional failed snapshot, preserves cutoff, identity and cooldown, and records administrator", async t => {
+test("manual retry atomically claims exact confirmed failure with fresh generation and audit, preserving queue time and attempts", async t => {
   t.mock.method(database, "default", async () => {});
   const source = {
     id, songName: "Song", artist: "Artist", status: "completed" as const, notifyEmail: claim.notifyEmail, fulfilledSongMmid: 17,
     notification: { status: "failed" as const, queuedAt: startAt, attempts: 5, mayHaveSent: false,
-      finishedAt: now, firstAttemptAt: startAt, lastAttemptAt: now, payloadFingerprint: "original", failureKind: "configuration" as const, providerPauseUntil: lease },
+      finishedAt: now, firstAttemptAt: startAt, lastAttemptAt: now, payloadFingerprint: "original", failureKind: "configuration" as const, providerPauseUntil: startAt },
   };
   let writes = 0;
-  let modifiedCount = 1;
-  t.mock.method(model, "updateOne", async (filter: any, update: any, options: unknown) => {
+  let found = true;
+  t.mock.method(model, "findOneAndUpdate", (filter: any, update: any, options: unknown) => {
     writes++;
     assert.equal(filter._id, id);
     assert.equal(filter.status, "completed");
@@ -170,26 +170,49 @@ test("manual retry uses conditional failed snapshot, preserves cutoff, identity 
     assert.equal(filter["fulfillmentNotification.mayHaveSent"], false);
     assert.equal(filter["fulfillmentNotification.finishedAt"], now);
     assert.equal(filter["fulfillmentNotification.attempts"], 5);
+    assert.equal(filter["fulfillmentNotification.queuedAt"], startAt);
+    assert.deepEqual(filter["fulfillmentNotification.eventDelivery"], { $exists: false });
     assert.equal(filter["fulfillmentNotification.payloadFingerprint"], "original");
-    assert.equal(filter["fulfillmentNotification.providerPauseUntil"], lease);
-    for (const field of ["manualRetryAt", "manualRetryBy", "providerMessageId", "sentAt", "leaseToken", "leaseExpiresAt"]) {
+    assert.equal(filter["fulfillmentNotification.providerPauseUntil"], startAt);
+    for (const field of ["manualRetryAt", "manualRetryBy", "providerMessageId", "sentAt", "leaseToken", "leaseExpiresAt", "deliveryGeneration"]) {
       assert.deepEqual(filter["fulfillmentNotification." + field], { $exists: false });
     }
     assert.deepEqual(update.$set, {
-      "fulfillmentNotification.status": "pending", "fulfillmentNotification.manualRetryAt": now,
-      "fulfillmentNotification.manualRetryBy": "admin-1",
+      "fulfillmentNotification.status": "sending", "fulfillmentNotification.leaseToken": "manual-owner",
+      "fulfillmentNotification.leaseExpiresAt": lease, "fulfillmentNotification.mayHaveSent": false,
+      "fulfillmentNotification.manualRetryAt": now, "fulfillmentNotification.manualRetryBy": "admin-1",
     });
-    assert.deepEqual(update.$unset, {
-      "fulfillmentNotification.failureKind": 1, "fulfillmentNotification.finishedAt": 1, "fulfillmentNotification.nextAttemptAt": 1,
-    });
-    assert.deepEqual(update.$push, { "fulfillmentNotification.history": { $each: [{ at: now, status: "pending", attempt: 5 }], $slice: -16 } });
-    assert.deepEqual(options, { runValidators: true, upsert: false, timestamps: false });
-    return { modifiedCount };
+    assert.deepEqual(update.$inc, { "fulfillmentNotification.attempts": 1, "fulfillmentNotification.deliveryGeneration": 1 });
+    for (const field of ["firstAttemptAt", "lastAttemptAt", "payloadFingerprint", "providerPauseUntil", "failureKind"]) {
+      assert.equal(update.$unset["fulfillmentNotification." + field], 1);
+    }
+    assert.ok(!("fulfillmentNotification.queuedAt" in update.$set));
+    assert.deepEqual(update.$push, { "fulfillmentNotification.history": { $each: [{ at: now, status: "sending", attempt: 6 }], $slice: -16 } });
+    assert.deepEqual(options, { new: true, runValidators: true, upsert: false, timestamps: false });
+    return { select: () => ({ lean: async () => found ? { _id: id, notifyEmail: source.notifyEmail,
+      fulfilledSongMmid: 17, fulfillmentNotification: { status: "sending", queuedAt: startAt, attempts: 6, deliveryGeneration: 1 } } : null }) };
   });
   const repo = new MongoSongRequestNotificationRepository();
-  assert.equal(await repo.requeueFailedNotification(source, now, "admin-1"), true);
-  modifiedCount = 0;
-  assert.equal(await repo.requeueFailedNotification(source, now, "admin-1"), false);
-  assert.equal(await repo.requeueFailedNotification({ ...source, notification: { ...source.notification, mayHaveSent: true } }, now, "admin-1"), false);
+  const result = await repo.claimManual(source, now, "manual-owner", lease, "admin-1");
+  assert.equal(result?.notification.deliveryGeneration, 1);
+  found = false;
+  assert.equal(await repo.claimManual(source, now, "manual-owner", lease, "admin-1"), null);
+  assert.equal(await repo.claimManual({ ...source, notification: { ...source.notification, mayHaveSent: true } }, now, "manual-owner", lease, "admin-1"), null);
+  assert.equal(await repo.claimManual({ ...source, notification: { ...source.notification, queuedAt: new Date(now.getTime() + 1) } }, now, "manual-owner", lease, "admin-1"), null);
   assert.equal(writes, 2);
+});
+
+test("initial event claim targets only its untouched completed request with an explicit event marker", async t => {
+  t.mock.method(database, "default", async () => {});
+  t.mock.method(model, "findOneAndUpdate", (filter: any, update: any) => {
+    assert.deepEqual(filter, {
+      _id: id, status: "completed", "fulfillmentNotification.queuedAt": { $lte: now },
+      "fulfillmentNotification.eventDelivery": true,
+      "fulfillmentNotification.status": "pending", "fulfillmentNotification.attempts": { $exists: false },
+      "fulfillmentNotification.deliveryGeneration": { $exists: false }, "fulfillmentNotification.mayHaveSent": { $exists: false },
+    });
+    assert.equal(update.$inc["fulfillmentNotification.attempts"], 1);
+    return { select: () => ({ lean: async () => ({ _id: id, notifyEmail: claim.notifyEmail, fulfilledSongMmid: 17, fulfillmentNotification: claim.notification }) }) };
+  });
+  assert.deepEqual(await new MongoSongRequestNotificationRepository().claimRequest(id, now, "owner", lease), claim);
 });

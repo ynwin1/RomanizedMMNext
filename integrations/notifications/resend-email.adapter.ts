@@ -29,6 +29,8 @@ function retryAfterMs(headers: Headers): number | undefined {
 }
 
 function failureKind(status: number, name: unknown): EmailSendFailureKind {
+  if (name === "invalid_idempotent_request") return "idempotency_conflict";
+  if (name === "concurrent_idempotent_requests") return "ambiguous";
   if (status === 401 || status === 403) return "configuration";
   if (status === 429) {
     return name === "daily_quota_exceeded" || name === "monthly_quota_exceeded"
@@ -39,8 +41,10 @@ function failureKind(status: number, name: unknown): EmailSendFailureKind {
     // on an old key must never be silently retried under a fresh key.
     return name === "concurrent_idempotent_requests" ? "ambiguous" : "idempotency_conflict";
   }
-  if (status >= 500 || status === 408 || status === 425) return "ambiguous";
-  return "rejected";
+  // Only known explicit client rejections prove non-acceptance. Unexpected
+  // statuses must not permit a fresh send identity through manual retry.
+  if ([400, 404, 405, 413, 415, 422].includes(status)) return "rejected";
+  return "ambiguous";
 }
 
 export class ResendEmailTransport implements EmailTransport {

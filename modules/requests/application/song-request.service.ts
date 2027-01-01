@@ -13,7 +13,9 @@ import { SongRequestConflictError } from "./song-request-write.error";
 import { NotFoundError } from "@/shared/errors/not-found.error";
 
 export class SongRequestService {
-  constructor(private readonly requests: ISongRequestRepository) {}
+  constructor(private readonly requests: ISongRequestRepository,
+    private readonly onFulfilled?: (requestId: string) => Promise<void>,
+  ) {}
 
   async getAdminList(input: unknown = {}): Promise<AdminPage<AdminSongRequestRecord>> {
     return this.requests.listAdmin(AdminRequestQuerySchema.parse(input));
@@ -46,7 +48,12 @@ export class SongRequestService {
     const requestId = SongRequestIdSchema.parse(id);
     if (!Number.isSafeInteger(mmid) || mmid <= 0) throw new Error("Invalid fulfilled song");
     if (!updatedBy.trim()) throw new Error("Admin identity is required");
-    if (await this.requests.fulfillAccepted(requestId, mmid, updatedBy)) return;
+    if (await this.requests.fulfillAccepted(requestId, mmid, updatedBy)) {
+      // Atomic fulfillment is already committed. Delivery is best effort and
+      // cannot roll back publication. A missed/interrupted send remains visible.
+      try { await this.onFulfilled?.(requestId); } catch { /* Outbox remains recoverable. */ }
+      return;
+    }
 
     // Idempotent retry after a successful fulfillment (including concurrent publishes).
     // Never requeue or overwrite a notification, or relink an already fulfilled request.

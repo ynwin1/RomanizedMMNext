@@ -88,6 +88,8 @@ for (const scenario of [
   { status: 500, name: "application_error", kind: "ambiguous" },
   { status: 503, name: "service_unavailable", kind: "ambiguous" },
   { status: 408, name: "timeout", kind: "ambiguous" },
+  { status: 499, name: "unknown", kind: "ambiguous" },
+  { status: 422, name: "invalid_idempotent_request", kind: "idempotency_conflict" },
 ] as const) {
   test("Resend classifies HTTP " + scenario.status + " " + scenario.name + " without leaking the provider response", async () => {
     let calls = 0;

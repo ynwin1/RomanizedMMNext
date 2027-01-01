@@ -7,13 +7,13 @@ import { createNotificationRetryHandler, type NotificationRetryState } from "./n
 
 const retry = createNotificationRetryHandler({
   authorize: requireAdmin,
-  retry: (id, adminId) => notificationService.retry(id, adminId),
+  retry: (id, adminId, version) => notificationService.retry(id, adminId, version),
   refresh(id) {
     revalidatePath("/admin/requests/" + id);
     revalidatePath("/admin/requests/notifications");
   },
 });
 
-export async function retryNotificationAction(id: string, previous: NotificationRetryState, form: FormData) {
-  return retry(id, previous, form);
+export async function retryNotificationAction(id: string, version: string, previous: NotificationRetryState, form: FormData) {
+  return retry(id, version, previous, form);
 }
