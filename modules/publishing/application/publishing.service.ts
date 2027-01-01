@@ -76,7 +76,7 @@ function mapDraft(draft: ContentDraftRecord, mmid: number): CreateSongInput {
     songName: value.identity.songName,
     artistName: value.artists.map(artist =>
       artist.kind === "resolved"
-        ? { name: artist.name, slug: artist.slug }
+        ? { name: artist.name, slug: artist.slug, artistId: artist.artistId }
         : { name: artist.name },
     ),
     albumName: value.metadata.albumName,

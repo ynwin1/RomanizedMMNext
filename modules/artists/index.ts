@@ -13,3 +13,7 @@ export * from "./application/artist-write.error";
 export { listArtistsForHealth } from "./infrastructure/artist-health.repository";
 
 export { repairArtistSongReferences } from "./infrastructure/artist-association-repair.repository";
+
+export { listArtistIdentities } from "./infrastructure/artist-identity.repository";
+export { planMinimalArtist, searchArtistIdentities } from "./application/artist-identity";
+export type { ArtistIdentity } from "./application/artist-identity";

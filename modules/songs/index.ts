@@ -25,9 +25,12 @@ import { MongoSongRepository } from "./infrastructure/song.repository";
 import { loadRawLyricTimingTrack } from "./infrastructure/lyric-timing.repository";
 import { MongoRomanizationReferenceSource } from "./infrastructure/mongo-romanization-reference.source";
 
+import { listArtistIdentities } from "@/modules/artists";
+import { resolveSongArtistCredits } from "./application/song-artist-resolution";
+
 const songRepository = new MongoSongRepository();
 
-export const songService = new SongService(songRepository);
+export const songService = new SongService(songRepository, async credits => resolveSongArtistCredits(credits, await listArtistIdentities()));
 export const songCoverService = new SongCoverService(
   new MongoSongCoverRepository(),
   async mmid => (await songRepository.findByMmid(mmid)) !== null,

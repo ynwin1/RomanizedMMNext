@@ -26,3 +26,10 @@ export class CanonicalLyricsRequiredError extends Error {
     this.name = "CanonicalLyricsRequiredError";
   }
 }
+
+export class SongArtistResolutionError extends Error {
+  constructor(message = "Resolve every artist credit to an existing profile before saving.") {
+    super(message);
+    this.name = "SongArtistResolutionError";
+  }
+}

@@ -23,6 +23,8 @@ import type { AdminRequestQuery } from "@/modules/requests/application/song-requ
 const admin = { userId: "admin-integration", role: "admin" as const };
 const requestId = "507f1f77bcf86cd799439011";
 
+function makeSongService(repo: ISongRepository) { return new SongService(repo, async credits => [...credits]); }
+
 class MemorySongs implements ISongRepository {
   private records = new Map<number, SongEntity & { revision: number }>();
 
@@ -196,7 +198,7 @@ test("admin integration flow covers protected reads, song/artist create+edit, an
   const songsRepo = new MemorySongs();
   const artistsRepo = new MemoryArtists();
   const requestsRepo = new MemoryRequests();
-  const songs = new SongService(songsRepo);
+  const songs = makeSongService(songsRepo);
   const artists = new ArtistService(artistsRepo);
   const requests = new SongRequestService(requestsRepo);
   const authorize = async () => admin;
