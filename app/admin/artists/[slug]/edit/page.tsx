@@ -28,7 +28,7 @@ export default async function EditArtistPage({ params, searchParams }: {
     <AdminAuditMeta createdAt={artist.createdAt} updatedAt={artist.updatedAt} updatedBy={artist.updatedBy} />
   </section>;
   return <section>
-    <h1 className="text-3xl font-bold">Edit artist</h1>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-3xl font-bold">Edit artist</h1><Link href={`/admin/artists/${artist.slug}/research`} className="rounded border border-zinc-700 px-4 py-2">Research artist</Link></div>
     {saved === "1" && <p role="status" className="mt-4 text-emerald-300">Artist saved successfully.</p>}
     <AdminAuditMeta createdAt={artist.createdAt} updatedAt={artist.updatedAt} updatedBy={artist.updatedBy} />
     <ArtistForm key={artist.slug + ":" + artist.revision} artist={artist} />

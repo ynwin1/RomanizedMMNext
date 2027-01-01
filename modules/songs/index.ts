@@ -135,3 +135,4 @@ export { getArtistDiscography } from "./infrastructure/artist-discography.reposi
 export type { ArtistDiscography, ArtistCollaborator } from "./application/artist-discography";
 export { listArtistCatalogueCoverage } from "./infrastructure/artist-catalogue-coverage.repository";
 export type { ArtistCatalogueEntry, ArtistCatalogueOptions } from "./application/artist-catalogue-coverage";
+export { listArtistSpotifyTrackEvidence } from "./infrastructure/artist-discography.repository";

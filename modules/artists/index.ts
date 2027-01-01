@@ -32,3 +32,14 @@ export async function ensureMinimalArtistProfile(name: string, actor: string) {
 }
 export { mergeArtistProfiles, hasArchivedArtistRedirects } from "./infrastructure/artist-merge.repository";
 export { listArtistCatalogueProfiles } from "./infrastructure/artist-identity.repository";
+
+import { ArtistResearchService } from "./application/artist-research.service";
+import { stageArtistResearchCandidate, listArtistResearch } from "./infrastructure/artist-research.repository";
+export const artistResearchService = new ArtistResearchService({
+  getArtist: slug => artistService.getArtistForEdit(slug),
+  stageCandidate: stageArtistResearchCandidate,
+  listForArtist: listArtistResearch,
+});
+export * from "./application/artist-research.validation";
+export type { ArtistResearchRecord, ArtistResearchStatus } from "./application/artist-research.service";
+export { buildSpotifyArtistResearch } from "./application/spotify-artist-research";
