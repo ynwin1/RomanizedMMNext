@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import type { LyricsV2Entry, SongEditRecord } from "@/modules/songs";
+import type { ArtistIdentity } from "@/modules/artists";
+import { artistIdentityNames, normalizeArtistName } from "@/modules/artists/domain/artist-name";
 import type { AdminSongRequestDetail } from "@/modules/requests";
 import { renderLyricsV2Column } from "@/modules/songs/domain/lyrics.compatibility";
 import { buildLyricsV2FromAlignedText } from "@/modules/songs/application/lyrics-v2.builder";
-import { createSongAction, generateSongAiContentAction, getSongGenerationJobAction, searchSongArtistsAction, updateSongAction } from "./song-actions";
+import { createSongAction, createSongArtistAction, generateSongAiContentAction, getSongGenerationJobAction, searchSongArtistsAction, updateSongAction } from "./song-actions";
 import { songTextFields } from "./song-form.data";
 import { requiresGenerationOverwriteConfirmation } from "./song-generation-overwrite";
 import SpotifyTrackImport from "../spotify-track-import";
@@ -31,23 +33,25 @@ type EditableArtist = { name: string; slug: string; artistId?: string };
 
 function ArtistEntry({ artist, onChange, onRemove, canRemove }: {
   artist: EditableArtist;
-  onChange: (artist: EditableArtist) => void;
+  onChange: (artist: EditableArtist, expected?: EditableArtist) => void;
   onRemove: () => void;
   canRemove: boolean;
 }) {
-  const [matches, setMatches] = useState<EditableArtist[]>([]);
+  const [matches, setMatches] = useState<ArtistIdentity[]>([]);
   const [searching, setSearching] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [error, setError] = useState("");
+  const [creating, startCreate] = useTransition();
 
   useEffect(() => {
-    if (artist.name.trim().length < 2 || artist.slug) return;
+    if (!artist.name.trim() || artist.slug) return;
     let active = true;
     const timer = setTimeout(async () => {
       try {
         const results = await searchSongArtistsAction(artist.name);
-        if (active) setMatches(results);
+        if (active) { setMatches(results); setError(""); }
       } catch {
-        if (active) setMatches([]);
+        if (active) { setMatches([]); setError("Artist search unavailable. Try again."); }
       } finally {
         if (active) setSearching(false);
       }
@@ -55,43 +59,65 @@ function ArtistEntry({ artist, onChange, onRemove, canRemove }: {
     return () => { active = false; clearTimeout(timer); };
   }, [artist.name, artist.slug]);
 
-  const suggestions = focused && !artist.slug && artist.name.trim().length >= 2;
+  function select(match: ArtistIdentity) {
+    const name = artistIdentityNames(match).includes(normalizeArtistName(artist.name)) ? artist.name : match.name;
+    onChange({ name, slug: match.slug, artistId: match.id }, artist);
+    setFocused(false);
+    setMatches([]);
+    setError("");
+  }
+
+  function createProfile() {
+    startCreate(async () => {
+      setError("");
+      try {
+        const result = await createSongArtistAction(artist.name);
+        if (result.ok) select(result.artist);
+        else setError(result.message);
+      } catch { setError("Unable to create artist. Try again."); }
+    });
+  }
+
+  const suggestions = focused && !artist.slug && !!artist.name.trim();
   return <div className="mb-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
     <div className="relative text-sm">
       <label>Artist name
-        <input
-          required
-          autoComplete="off"
-          role="combobox"
-          aria-expanded={suggestions}
-          aria-autocomplete="list"
-          className={inputClass}
-          value={artist.name}
+        <input required autoComplete="off" role="combobox" aria-expanded={suggestions}
+          aria-autocomplete="list" className={inputClass} value={artist.name} disabled={creating}
           onFocus={() => setFocused(true)}
           onBlur={() => setTimeout(() => setFocused(false), 150)}
           onChange={event => {
             setMatches([]);
-            setSearching(event.target.value.trim().length >= 2);
+            setError("");
+            setSearching(!!event.target.value.trim());
             onChange({ name: event.target.value, slug: "" });
           }}
         />
       </label>
       {suggestions && <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded border border-zinc-600 bg-zinc-950 shadow-xl">
         {matches.map(match => <button
-          type="button"
-          key={match.slug}
+          type="button" key={match.id} disabled={creating}
           onMouseDown={event => event.preventDefault()}
-          onClick={() => { onChange(match); setFocused(false); setMatches([]); }}
+          onClick={() => select(match)}
           className="block w-full px-3 py-2 text-left hover:bg-zinc-800 focus:bg-zinc-800"
-        >{match.name} <span className="block text-xs text-zinc-400">{match.slug}</span></button>)}
+        >{match.name} <span className="block text-xs text-zinc-400">{match.nameMy ? match.nameMy + " · " : ""}{match.slug}</span></button>)}
         {searching && <p className="px-3 py-2 text-zinc-400">Searching artists…</p>}
-        {!searching && matches.length === 0 && <p className="px-3 py-2 text-zinc-400">No match. You can keep the name without a slug.</p>}
+        {!searching && !matches.length && !error && <p className="px-3 py-2 text-zinc-400">No matching profile found.</p>}
       </div>}
     </div>
-    <label className="text-sm">Artist slug <span className="text-zinc-400">(optional)</span>
-      <input className={inputClass} placeholder="Select an existing artist, or leave blank" value={artist.slug} onChange={event => onChange({ name: artist.name, slug: event.target.value, ...(event.target.value === artist.slug && artist.artistId ? { artistId: artist.artistId } : {}) })} />
-    </label>
-    <button type="button" disabled={!canRemove} onClick={onRemove} className="self-end rounded border border-zinc-700 p-3 disabled:opacity-40">Remove</button>
+    <div className="text-sm">
+      <label>Artist profile
+        <input className={inputClass} value={artist.slug} placeholder="Not linked" readOnly />
+      </label>
+      {!artist.slug && artist.name.trim() && <button type="button" disabled={creating || searching || !!error}
+        onClick={createProfile} className="mt-2 rounded border border-zinc-600 px-3 py-1.5 disabled:opacity-50">
+        {creating ? "Creating…" : "Create basic profile"}
+      </button>}
+      {artist.slug && <button type="button" onClick={() => onChange({ name: artist.name, slug: "" })}
+        className="mt-2 text-xs text-zinc-300 underline">Change profile</button>}
+      {error && <p className="mt-1 text-xs text-amber-300" role="alert">{error}</p>}
+    </div>
+    <button type="button" disabled={!canRemove || creating} onClick={onRemove} className="self-start mt-5 rounded border border-zinc-700 p-3 disabled:opacity-40">Remove</button>
   </div>;
 }
 
@@ -436,12 +462,12 @@ export default function SongForm({ song, acceptedRequests = [], initialRequestId
           </label>}
         <fieldset className="rounded-xl border border-zinc-800 p-4">
           <legend className="px-2 font-semibold">Artists</legend>
-          <p className="mb-4 text-sm text-zinc-400">Start typing to find an existing catalogue artist. Select a match to fill its slug, or leave the slug blank for a name-only artist.</p>
+          <p className="mb-4 text-sm text-zinc-400">Select an existing profile or create a basic one without leaving this form. An exact, unique name can also resolve on save. Changing credits requires all artists to resolve.</p>
           <input name="artistName" type="hidden" value={JSON.stringify(artists)} />
           {artists.map((artist, index) => <ArtistEntry
             key={index}
             artist={artist}
-            onChange={updated => setArtists(current => current.map((item, i) => i === index ? updated : item))}
+            onChange={(updated, expected) => setArtists(current => current.map((item, i) => i === index && (!expected || item === expected) ? updated : item))}
             onRemove={() => setArtists(current => current.filter((_, i) => i !== index))}
             canRemove={artists.length > 1}
           />)}

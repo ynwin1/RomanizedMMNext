@@ -1,6 +1,6 @@
 import type { SongService } from "@/modules/songs/application/song.service";
 import { CreateSongSchema, UpdateSongCommandSchema } from "@/modules/songs/application/song.validation";
-import { CanonicalLyricsRequiredError, DuplicateSongError, SongConflictError } from "@/modules/songs/application/song-write.error";
+import { CanonicalLyricsRequiredError, DuplicateSongError, SongConflictError, SongArtistResolutionError } from "@/modules/songs/application/song-write.error";
 import { NotFoundError } from "@/shared/errors/not-found.error";
 import { prepareValidatedWrite, type AdminWritePrincipal } from "@/shared/write/validated-write";
 import { songFormInput, type SongFormState } from "./song-form.data";
@@ -36,6 +36,7 @@ export function createSongActionHandler(dependencies: {
       error instanceof CanonicalLyricsRequiredError
       || error instanceof DuplicateSongError
       || error instanceof SongConflictError
+      || error instanceof SongArtistResolutionError
       || error instanceof NotFoundError
     ) return { message: error.message };
     dependencies.logFailure(error);

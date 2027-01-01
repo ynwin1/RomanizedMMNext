@@ -46,6 +46,7 @@ import {
   RemoveDraftArtistSchema,
   ResolveDraftArtistSchema,
 } from "@/modules/ingestions/application/ingestion-artist-resolution.validation";
+import { SongArtistResolutionError } from "@/modules/songs/application/song-write.error";
 import { NotFoundError } from "@/shared/errors/not-found.error";
 import { prepareValidatedWrite, type AdminWritePrincipal } from "@/shared/write/validated-write";
 import { generationFailureMessage } from "./generation-failure-message";
@@ -271,6 +272,7 @@ export function createIngestionActionHandler(dependencies: {
         } catch (error) {
           if (
             error instanceof DraftNotPublishableError ||
+            error instanceof SongArtistResolutionError ||
             error instanceof PublicationStateError ||
             error instanceof PublicationMmidAllocationError ||
             error instanceof NotFoundError

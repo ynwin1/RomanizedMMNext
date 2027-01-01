@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/infrastructure/auth";
 import { songService, generateSongMoodPreview, moodometerService } from "@/modules/songs";
-import { artistService } from "@/modules/artists";
+import { artistService, listArtistIdentities, searchArtistIdentities, planMinimalArtist, DuplicateArtistError } from "@/modules/artists";
 import {songRequestService} from "@/modules/requests";
 import { AdminSongGenerationInputSchema } from "@/modules/admin/application/admin-song-generation.service";
 import { after } from "next/server";
@@ -76,8 +76,24 @@ export async function getSongGenerationJobAction(requestId: string) {
 
 export async function searchSongArtistsAction(query: string) {
   await requireAdmin();
-  const q = query.trim().slice(0, 100);
-  if (q.length < 2) return [];
-  const page = await artistService.getAdminList({ q, page: 1, limit: 8 });
-  return page.items.map(({ name, slug }) => ({ name, slug }));
+  const q = z.string().trim().max(500).parse(query);
+  return q ? searchArtistIdentities(await listArtistIdentities(), q) : [];
+}
+
+/** Explicit admin action only; a minimal profile gets no invented metadata. */
+export async function createSongArtistAction(name: string) {
+  const principal = await requireAdmin();
+  const parsed = z.string().trim().min(1).max(500).safeParse(name);
+  if (!parsed.success) return { ok: false as const, message: "Enter an artist name." };
+  try {
+    const plan = planMinimalArtist(await listArtistIdentities(), parsed.data);
+    if (plan.kind === "existing") return { ok: true as const, artist: plan.artist };
+    const artist = await artistService.createArtist(plan.artist, principal.userId);
+    revalidatePath("/admin/artists");
+    return { ok: true as const, artist: { id: artist.id, name: artist.name, slug: artist.slug } };
+  } catch (error) {
+    if (error instanceof DuplicateArtistError) return { ok: false as const, message: "A profile was created concurrently. Search for it again." };
+    logger.error("Inline artist creation failed", error);
+    return { ok: false as const, message: "Unable to create a profile. Check existing matches and try again." };
+  }
 }

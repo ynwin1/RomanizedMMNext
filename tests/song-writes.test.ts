@@ -8,6 +8,8 @@ import { NotFoundError } from "@/shared/errors/not-found.error";
 import { songFormInput } from "@/app/admin/songs/song-form.data";
 import { createSongActionHandler } from "@/app/admin/songs/song-action-handler";
 
+function makeSongService(repo: ISongRepository) { return new SongService(repo, async credits => [...credits]); }
+
 const content = {
   songName: "Song", artistName: [{ name: "Artist", slug: "artist" }], genre: "Pop",
   about: "About", whenToListen: "Anytime", lyrics: " first line\nsecond line ",
@@ -158,7 +160,7 @@ test("admin form decoding requires lyricsV2 and derives legacy lyric compatibili
 test("song service validates before write and requires lyricsV2", async () => {
   let received: unknown;
   let actor: string | undefined;
-  const service = new SongService(repository({ create: async (input, updatedBy) => {
+  const service = makeSongService(repository({ create: async (input, updatedBy) => {
     received = input; actor = updatedBy; return { id: "s1", ...input };
   } }));
   await assert.rejects(() => service.createSong({ ...content, mmid: 0 }));
@@ -182,7 +184,7 @@ test("song service makes lyricsV2 authoritative for every write path", async () 
     meaning: "stale meaning",
     lyricsV2,
   };
-  const service = new SongService(repository({
+  const service = makeSongService(repository({
     create: async input => {
       received.push(input);
       return { id: "s1", ...input };
@@ -211,7 +213,7 @@ test("song service makes lyricsV2 authoritative for every write path", async () 
 
 test("song service validates and delegates canonical lyricsV2 on create and update", async () => {
   const received: unknown[] = [];
-  const service = new SongService(repository({
+  const service = makeSongService(repository({
     create: async input => {
       received.push(input);
       return { id: "s1", ...input };
@@ -242,15 +244,15 @@ test("song service validates and delegates canonical lyricsV2 on create and upda
 });
 
 test("song update distinguishes a missing record from a stale revision", async () => {
-  const stale = new SongService(repository({ update: async () => null }));
+  const stale = makeSongService(repository({ update: async () => null }));
   await assert.rejects(() => stale.updateSong(17, 0, { ...content, lyricsV2 }), SongConflictError);
-  const missing = new SongService(repository({ update: async () => null, findByMmid: async () => null }));
+  const missing = makeSongService(repository({ update: async () => null, findByMmid: async () => null }));
   await assert.rejects(() => missing.updateSong(17, 0, { ...content, lyricsV2 }), NotFoundError);
 });
 
 test("song edit reads and updates validate identifiers, revision, and immutable fields before access", async () => {
   let calls = 0;
-  const service = new SongService(repository({
+  const service = makeSongService(repository({
     update: async () => { calls++; return song; },
     findForEdit: async () => { calls++; return null; },
   }));
@@ -304,7 +306,7 @@ test("song action failures surface validation and conflicts without success redi
     if (!(error.constructor === Error)) assert.equal(result.message, error.message);
   }
   const handler = createSongActionHandler({
-    authorize: async () => ({ userId: "admin-1" }), songs: new SongService(repository()),
+    authorize: async () => ({ userId: "admin-1" }), songs: makeSongService(repository()),
     saved: () => { throw new Error("unexpected redirect"); }, logFailure: () => {},
   });
   const invalid = form(); invalid.set("songName", "");
@@ -359,7 +361,7 @@ test("song actions require valid lyricsV2 form JSON, derive legacy fields, and r
 
 test("all normal song write paths reject legacy-only payloads before repository access", async () => {
   let writes = 0;
-  const service = new SongService(repository({
+  const service = makeSongService(repository({
     create: async input => {
       writes++;
       return { id: "s1", ...input };
@@ -443,4 +445,28 @@ test("partial fulfillment failure redirects to existing song with warning rather
  const value=form();value.set("isRequested","on");value.set("fulfillRequestId","507f1f77bcf86cd799439011");
  await assert.rejects(handler.create({},value),/redirect/);
  assert.deepEqual(calls,["create","warning"]);
+});
+
+test("new direct and ingestion writes cannot bypass canonical artist resolution; unchanged legacy edits remain possible", async () => {
+  const { resolveSongArtistCredits } = await import("@/modules/songs/application/song-artist-resolution");
+  const identity = { id: "507f191e810c19729de860ec", name: "Artist", slug: "artist" };
+  const received: unknown[] = [];
+  const legacy = [{ name: "Unlinked" }];
+  const service = new SongService(repository({
+    create: async input => { received.push(input.artistName); return { id: "s", ...input }; },
+    createPublished: async input => { received.push(input.artistName); return { id: "s", ...input }; },
+    findForEdit: async () => ({ ...song, artistName: legacy, revision: 0 }),
+    update: async (_mmid, _revision, input) => { received.push(input.artistName); return { ...song, ...input }; },
+  }), async credits => resolveSongArtistCredits(credits, [identity]));
+  const base = { ...content, lyricsV2 };
+  await assert.rejects(() => service.createSong({ ...base, mmid: 17, artistName: legacy }), /Select or create/);
+  await assert.rejects(() => service.createPublishedSong({ ...base, mmid: 18, artistName: legacy }, "ingestion"), /Select or create/);
+  await assert.rejects(() => service.updateSong(17, 0, { ...base, artistName: [{ name: "Other" }] }), /Select or create/);
+  assert.equal(received.length, 0);
+  await service.createSong({ ...base, mmid: 17, artistName: [{ name: "Artist" }] });
+  await service.createPublishedSong({ ...base, mmid: 18 }, "ingestion");
+  await service.updateSong(17, 0, { ...base, artistName: legacy });
+  await service.updateSong(17, 0, base);
+  const linked = [{ name: identity.name, slug: identity.slug, artistId: identity.id }];
+  assert.deepEqual(received, [linked, linked, legacy, linked]);
 });

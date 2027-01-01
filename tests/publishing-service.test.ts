@@ -143,7 +143,7 @@ test("publish creates canonical song, links resolved artists, completes request,
     }],
   });
   assert.deepEqual(createInput.artistName, [
-    { name: "Known Artist", slug: "known-artist" },
+    { name: "Known Artist", slug: "known-artist", artistId: "507f191e810c19729de860ec" },
     { name: "New Singer" },
   ]);
   assert.deepEqual(calls, [

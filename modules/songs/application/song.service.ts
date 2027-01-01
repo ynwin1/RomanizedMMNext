@@ -1,5 +1,5 @@
 import { CreateSongSchema, SongContentSchema, SongIdSchema, SongRevisionSchema } from "./song.validation";
-import { CanonicalLyricsRequiredError, SongConflictError } from "./song-write.error";
+import { CanonicalLyricsRequiredError, SongConflictError, SongArtistResolutionError } from "./song-write.error";
 import type { SongEditRecord } from "./song.dto";
 import { AdminListQuerySchema } from "@/shared/admin-list";
 import type { AdminPage } from "@/shared/admin-list";
@@ -20,13 +20,16 @@ import { ISongRepository } from "./song.repository";
 import { buildLyricsMigrationReport } from "./lyrics-migration.validator";
 import type { LyricsMigrationReport } from "../domain/lyrics-migration.types";
 import type { LyricsV2 } from "../domain/lyrics-v2.types";
+import { sameArtistCredits, type ResolveSongArtists } from "./song-artist-resolution";
 
 export class SongService {
-  constructor(private readonly songs: ISongRepository) {}
+  constructor(private readonly songs: ISongRepository, private readonly resolveArtists: ResolveSongArtists = async () => {
+    throw new SongArtistResolutionError("Artist resolution is not configured.");
+  }) {}
 
   async createSong(input: unknown, updatedBy?: string): Promise<SongEntity> {
-    const content = CreateSongSchema.parse(input);
-    return this.songs.create(this.withCanonicalWriteLyrics(content), updatedBy);
+    const content = this.withCanonicalWriteLyrics(CreateSongSchema.parse(input));
+    return this.songs.create({ ...content, artistName: await this.resolveArtists(content.artistName) }, updatedBy);
   }
 
   async createPublishedSong(
@@ -34,9 +37,9 @@ export class SongService {
     sourceIngestionId: string,
     updatedBy?: string,
   ): Promise<SongEntity> {
-    const content = CreateSongSchema.parse(input);
+    const content = this.withCanonicalWriteLyrics(CreateSongSchema.parse(input));
     return this.songs.createPublished(
-      this.withCanonicalWriteLyrics(content),
+      { ...content, artistName: await this.resolveArtists(content.artistName) },
       sourceIngestionId,
       updatedBy,
     );
@@ -60,7 +63,14 @@ export class SongService {
     const mmid = SongIdSchema.parse(id);
     const expectedRevision = SongRevisionSchema.parse(revision);
     const content = this.withCanonicalWriteLyrics(SongContentSchema.parse(input));
-    const song = await this.songs.update(mmid, expectedRevision, content, updatedBy);
+    const current = await this.songs.findForEdit(mmid);
+    if (!current) throw new NotFoundError("Song not found", "SONG_NOT_FOUND");
+    if (current.revision !== expectedRevision) throw new SongConflictError();
+    // Legacy credits may survive an unrelated metadata/lyrics edit unchanged.
+    // Any change to the credits requires resolution of the entire list.
+    const artistName = sameArtistCredits(current.artistName, content.artistName)
+      ? current.artistName : await this.resolveArtists(content.artistName);
+    const song = await this.songs.update(mmid, expectedRevision, { ...content, artistName }, updatedBy);
     if (song) return song;
     if (!(await this.songs.findByMmid(mmid))) throw new NotFoundError("Song not found", "SONG_NOT_FOUND");
     throw new SongConflictError();
