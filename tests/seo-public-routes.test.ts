@@ -45,3 +45,10 @@ test("only public root crawler resources bypass Clerk and locale middleware", ()
   for (const path of ["/sitemap.xml", "/robots.txt"]) assert.equal(isPublicSeoAssetRoute(path), true);
   for (const path of ["/admin/sitemap.xml", "/api/sitemap.xml", "/en/robots.txt", "/private"]) assert.equal(isPublicSeoAssetRoute(path), false);
 });
+
+test("anonymous artist correction form is public but other artist subroutes remain protected", () => {
+  for (const locale of ["en","my"]) {
+    assert.equal(isAnonymousSeoRoute(`/${locale}/artist/myo-gyi/suggest`),true);
+    assert.equal(isAnonymousSeoRoute(`/${locale}/artist/myo-gyi/suggest/admin`),false);
+  }
+});

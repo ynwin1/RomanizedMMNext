@@ -53,3 +53,5 @@ export * from "./application/artist-intake";
 export { researchFormValues, researchSourceFromForm } from "./application/artist-research-form";
 export { createArtistInvitation, listArtistInvitations, listDueArtistInvitations, updateArtistInvitation,
   readArtistInvitation, submitArtistInvitation } from "./infrastructure/artist-intake.repository";
+export { COMMUNITY_ARTIST_FIELDS, ArtistCommunitySuggestionService } from "./application/artist-community-suggestion";
+export { enforceArtistCommunityQuota } from "./infrastructure/artist-community-rate-limit";
