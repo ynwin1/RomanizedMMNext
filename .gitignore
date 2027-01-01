@@ -47,3 +47,6 @@ next-env.d.ts
 
 # Local-only authorized audio and alignment workspace
 /.auto-sync-work/
+
+# Compiled scheduled notification worker
+/.notification-dist/

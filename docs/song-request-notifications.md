@@ -44,10 +44,43 @@ npm run notifications:test-email -- --send
 
 The script reads process environment variables; it does not load `.env.local` automatically. Resend limits its test sender to your own account address. An acceptance ID is not a delivery confirmation. If the result is ambiguous, check the Resend dashboard before deliberately sending another test. The test command never retries by itself.
 
-References: [Resend Send email API](https://resend.com/docs/api-reference/emails/send-email), [error codes](https://resend.com/docs/api-reference/errors), [idempotency](https://resend.com/changelog/idempotency-keys). Resend retains keys for 24 hours. Phase 3 must persist the stable key and identical payload for any ambiguous attempt, stop automatic retries before the provider's deduplication window expires, and avoid sending with a new key just to resolve an uncertain outcome.
+References: [Resend Send email API](https://resend.com/docs/api-reference/emails/send-email), [error codes](https://resend.com/docs/api-reference/errors), [idempotency](https://resend.com/changelog/idempotency-keys). Resend retains keys for 24 hours. Phase 3 implements this safety boundary using a stable request ID key and a persisted fingerprint of the exact payload and provider identity.
+
+## Phase 3 — Durable delivery processor (disabled by default)
+
+Each scheduled batch claims at most ten eligible completed requests, sequentially. Claims are atomic and have a two-minute lease. A process restart can reclaim a due retry or expired lease. The pre-send journal atomically verifies claim ownership, unexpired lease, current completion state, address and MMID, then records the attempt fingerprint and uncertainty marker before any HTTP call. A stale worker cannot replace another worker's result.
+
+States: `pending → sending → sent | retry_wait | failed | uncertain | skipped`. `sent` means accepted by Resend, not confirmed inbox delivery. Missing/malformed addresses and missing songs are skipped before external calls (unless an earlier attempt may already have been accepted, in which case the record is uncertain). The worker never stores a second copy of the address or the rendered body. Retries re-render canonical data and compare the exact payload/credential fingerprint; changed content, recipient or sender/key rotation stops automatic delivery. The per-request idempotency key is derived from the immutable request ID. No new key is created after an uncertain send.
+
+- Up to five processing claims can attempt delivery, with 1m/5m/15m/1h backoff. An expired final lease may receive one additional claim to record its terminal status **without sending**. Retry-After is respected; provider configuration, quota, rate-limit and ambiguous failures pause the batch and persist a cooldown for later batches.
+- Retry safety closes 23h after the first journaled attempt (one-hour margin before Resend's 24h key expiry). Lost response, timeout, write failure after provider acceptance, or key conflict are treated conservatively. If retry safety expires or the payload changes after an ambiguous attempt, the notification is `uncertain` and requires manual reconciliation in a later phase.
+- Request status/link edits and outbox updates do not overwrite one another's revision metadata. No public API or admin button can initiate sending yet. Worker logs only summary counts, not addresses, keys or provider error messages.
+- No provider account, live email, production service, cron schedule, DB migration or external infrastructure is created by this PR. Mongoose declares an outbox-only queue index and sparse cooldown index.
+
+### Scheduled runner
+
+A dedicated worker build (no Next server startup, no test compilation on each tick) and bounded one-shot command:
+
+```bash
+npm run notifications:build
+npm run notifications:process
+```
+
+Without an exact `SONG_REQUEST_EMAIL_ENABLED=true` the runner returns `{"enabled":false}` without connecting to the database or Resend, even if credentials are present. Under authorized production activation, configure:
+
+| Variable | Purpose |
+| --- | --- |
+| `SONG_REQUEST_EMAIL_ENABLED` | Explicit enable flag; leave absent or false until Phase 5 |
+| `SONG_REQUEST_EMAIL_START_AT` | Explicit UTC ISO timestamp cutoff; only notifications queued at/after this time qualify |
+| `MONGODB_URI` | Existing MongoDB connection |
+| `RESEND_API_KEY` | Sending-only Resend key |
+| `RESEND_FROM_EMAIL` | Verified RomanizedMM sender (root domain or subdomain); never defaults to Resend test sender |
+
+Activation cutoff prevents accidental backlog sends; choose it deliberately in Phase 5. No historically completed requests without outbox records are backfilled. Preview/test email remains separate and never uses this queue.
+
+Recommended deployment in Phase 5: schedule a single Render cron service approximately every five minutes, with build command `npm ci && npm run notifications:build`, run command `npm run notifications:process`; verify the sender/domain and opt-in cutoff before enabling. No cron is provisioned now, and the existing site remains unchanged until rollout.
 
 ## Remaining phases
 
-3. Durable processor, claim/recovery, retry and idempotency policies; disabled production sending by default. Add any query indexes required by that processor.
 4. Admin status/history, preview and explicit retry controls.
 5. Verified domain, test delivery and explicitly authorized production activation. No historical backfill.

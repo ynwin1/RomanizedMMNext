@@ -1,5 +1,5 @@
 import mongoose, { Schema, Model, models } from "mongoose";
-import type { SongRequestFulfillmentNotification, StoredSongRequestStatus } from "../domain/song-request.types";
+import { FULFILLMENT_NOTIFICATION_STATUSES, type SongRequestFulfillmentNotification, type StoredSongRequestStatus } from "../domain/song-request.types";
 
 export interface ISongRequest extends mongoose.Document {
   songName: string;
@@ -18,8 +18,21 @@ export interface ISongRequest extends mongoose.Document {
 }
 
 const FulfillmentNotificationSchema = new Schema<SongRequestFulfillmentNotification>({
-  status: { type: String, enum: ["pending"], required: true },
+  status: { type: String, enum: FULFILLMENT_NOTIFICATION_STATUSES, required: true },
   queuedAt: { type: Date, required: true },
+  attempts: { type: Number, min: 0 },
+  nextAttemptAt: Date,
+  leaseToken: String,
+  leaseExpiresAt: Date,
+  firstAttemptAt: Date,
+  lastAttemptAt: Date,
+  payloadFingerprint: String,
+  mayHaveSent: Boolean,
+  failureKind: { type: String, enum: ["configuration", "invalid_input", "rate_limited", "quota_exceeded", "rejected", "idempotency_conflict", "ambiguous", "source_unavailable", "source_lookup", "payload_changed", "retry_window_expired", "attempts_exhausted"] },
+  providerPauseUntil: Date,
+  providerMessageId: String,
+  sentAt: Date,
+  finishedAt: Date,
 }, { _id: false });
 
 const SongRequestSchema: Schema<ISongRequest> = new Schema({
@@ -36,6 +49,13 @@ const SongRequestSchema: Schema<ISongRequest> = new Schema({
   fulfilledSongMmid: {type:Number,min:1},
   fulfillmentNotification: { type: FulfillmentNotificationSchema, default: undefined },
 }, { timestamps: true });
+
+// Index only requests with an outbox, not all historical requests.
+SongRequestSchema.index(
+  { status: 1, "fulfillmentNotification.status": 1, "fulfillmentNotification.queuedAt": 1 },
+  { partialFilterExpression: { "fulfillmentNotification.status": { $exists: true } } },
+);
+SongRequestSchema.index({ "fulfillmentNotification.providerPauseUntil": 1 }, { sparse: true });
 
 const SongRequest: Model<ISongRequest> = models.SongRequest || mongoose.model("SongRequest", SongRequestSchema);
 export default SongRequest;

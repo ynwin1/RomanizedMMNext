@@ -1,11 +1,34 @@
+import type { EmailSendFailureKind } from "@/shared/email";
+
 export type SongRequestStatus = "pending" | "reviewing" | "accepted" | "rejected" | "completed";
 export type StoredSongRequestStatus = SongRequestStatus | "added";
 
 // Internal outbox metadata, stored on the request so queuing is atomic with fulfillment.
 // The existing notifyEmail and fulfilledSongMmid are the recipient/song references.
+export const FULFILLMENT_NOTIFICATION_STATUSES = ["pending", "sending", "retry_wait", "sent", "failed", "uncertain", "skipped"] as const;
+export type FulfillmentNotificationStatus = typeof FULFILLMENT_NOTIFICATION_STATUSES[number];
+export type NotificationFailureKind = EmailSendFailureKind |
+  "source_unavailable" | "source_lookup" | "payload_changed" | "retry_window_expired" | "attempts_exhausted";
+
 export interface SongRequestFulfillmentNotification {
-  status: "pending";
+  status: FulfillmentNotificationStatus;
   queuedAt: Date;
+  /** Number of processing claims, including crash recovery; not a count of delivered emails. */
+  attempts?: number;
+  nextAttemptAt?: Date;
+  leaseToken?: string;
+  leaseExpiresAt?: Date;
+  firstAttemptAt?: Date;
+  lastAttemptAt?: Date;
+  /** Hash of the exact rendered message and provider configuration identity. No raw address/body copy. */
+  payloadFingerprint?: string;
+  /** True from immediately before an external call until its outcome is resolved. */
+  mayHaveSent?: boolean;
+  failureKind?: NotificationFailureKind;
+  providerPauseUntil?: Date;
+  providerMessageId?: string;
+  sentAt?: Date;
+  finishedAt?: Date;
 }
 
 export interface SongRequestEntity {
