@@ -3,9 +3,11 @@ import type { ArtistEntity, ArtistMember, ArtistSocials } from "../domain/artist
 export interface ArtistCatalogueRecord {
   name: string;
   slug: string;
-  imageLink: string;
+  nameMy?: string;
+  aliases?: string[];
+  imageLink?: string;
   musicGenre: string[];
-  type: string;
+  type?: string;
   songs: number[];
   biography?: string;
 }
@@ -19,12 +21,14 @@ export interface ArtistProfile {
   id: string;
   name: string;
   slug: string;
-  imageLink: string;
+  nameMy?: string;
+  aliases?: string[];
+  imageLink?: string;
   bannerLink?: string;
   biography?: string;
   biographyMy?: string;
   unknownFact?: string;
-  type: string;
+  type?: string;
   members?: ArtistMember[];
   origin?: string[];
   labels?: string[];
@@ -37,7 +41,7 @@ export interface ArtistProfile {
 export interface AdminArtistRecord {
   name: string;
   slug: string;
-  type: string;
+  type?: string;
   musicGenre: string[];
   songCount: number;
 }

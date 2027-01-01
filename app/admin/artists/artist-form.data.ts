@@ -3,7 +3,7 @@ export interface ArtistFormState {
   errors?: Record<string, string[]>;
 }
 
-const optionalFields = ["bannerLink", "biography", "biographyMy", "unknownFact"] as const;
+const optionalFields = ["nameMy", "imageLink", "type", "bannerLink", "biography", "biographyMy", "unknownFact"] as const;
 const listFields = ["origin", "labels", "musicGenre", "songs"] as const;
 const socialFields = ["facebook", "instagram", "youtube", "spotify", "appleMusic"] as const;
 
@@ -20,12 +20,12 @@ function lines(value: FormDataEntryValue | null): string[] {
 export function artistFormInput(form: FormData, create: boolean): Record<string, unknown> {
   const input: Record<string, unknown> = {
     name: form.get("name"),
-    imageLink: form.get("imageLink"),
-    type: form.get("type"),
   };
 
   for (const field of optionalFields) input[field] = optional(form.get(field));
   for (const field of listFields) input[field] = lines(form.get(field));
+  const aliases = lines(form.get("aliases"));
+  input.aliases = aliases.length ? aliases : undefined;
 
   const membersValue = form.get("members");
   if (typeof membersValue === "string" && membersValue.trim()) {

@@ -7,7 +7,7 @@ interface AboutArtistCardProps {
     artist: {
         name: string;
         slug: string;
-        imageLink: string;
+        imageLink?: string;
         biography?: string;
     }
 }

@@ -121,3 +121,35 @@ test("publishing adds song reference idempotently with addToSet and advances rev
   });
   assert.deepEqual(optionsSeen, { new: true, runValidators: true, upsert: false });
 });
+
+test("artist catalogue and admin search include names, aliases, and slugs, with literal matching", async t => {
+  t.mock.method(database, "default", async () => {});
+  let filter: unknown;
+  const chain = {
+    sort() { return this; }, skip() { return this; }, limit() { return this; }, select() { return this; },
+    async lean() { return []; },
+  };
+  const read = Artist as unknown as { find: (filter: unknown) => unknown; countDocuments: (filter: unknown) => unknown };
+  t.mock.method(read, "find", (value: unknown) => { filter = value; return chain; });
+  t.mock.method(read, "countDocuments", async (value: unknown) => { assert.deepEqual(value, filter); return 0; });
+  const repo = new MongoArtistRepository();
+  for (const search of [() => repo.listCatalogue(1, 10, "A.*"), () => repo.listAdmin({ page: 1, limit: 10, q: "A.*" })]) {
+    await search();
+    const clauses = (filter as { $or: Array<Record<string, RegExp>> }).$or;
+    assert.deepEqual(new Set(clauses.flatMap(clause => Object.keys(clause))), new Set(["name", "nameMy", "aliases", "slug"]));
+    for (const clause of clauses) {
+      const pattern = Object.values(clause)[0];
+      assert.ok(pattern.test("A.*"));
+      assert.equal(pattern.test("Anything"), false);
+    }
+  }
+});
+
+test("minimal artist model validates without fictitious photo, artist type, or genre", () => {
+  const artist = new Artist({ name: "Independent artist", slug: "independent-artist" });
+  assert.equal(artist.validateSync(), undefined);
+  assert.deepEqual(artist.musicGenre, []);
+  assert.deepEqual(artist.songs, []);
+  assert.equal(artist.imageLink, undefined);
+  assert.equal(artist.type, undefined);
+});

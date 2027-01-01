@@ -121,7 +121,7 @@ export default async function ArtistHealthPage({ searchParams }: { searchParams:
     <AuditTable title="Song-list discrepancies" description="Forward credits and reverse MMID lists can disagree. A reverse reference without a linked credit may be a legitimate legacy name-only credit, not grounds for deleting it."
       headers={["Artist", "Finding", "Song"]} count={report.referenceIssues.length} page={referencePage} pageKey="references"
       rows={pageRows(report.referenceIssues, referencePage).map((row, i) => <tr key={i}><td className="p-3"><ArtistLink name={row.artistName} slug={row.slug}/></td><td className="p-3">{labels[row.kind]}</td><td className="p-3">{row.kind === "stale-reverse" ? `#${row.mmid}` : <SongLink mmid={row.mmid}/>}</td></tr>)} />
-    <AuditTable title="Potential duplicate profiles" description="Same normalized name or stored slug. These are candidates only; separate performers may share a name."
+    <AuditTable title="Potential duplicate profiles" description="Same normalized name, reviewed alternate name or stored slug. These are candidates only; separate performers may share a name."
       headers={["Match", "Profiles"]} count={report.duplicates.length} page={duplicatePage} pageKey="duplicates"
       rows={pageRows(report.duplicates, duplicatePage).map((row, i) => <tr key={i}><td className="p-3">{row.kind}: {row.key}</td><td className="p-3">{row.profiles.slice(0, 8).join("; ")}{row.profiles.length > 8 ? ` (+${row.profiles.length - 8} more)` : ""}</td></tr>)} />
     <AuditTable title="Profile completeness" description="Missing optional profile data is informational, not an error. URL format is checked locally; availability, ownership and accuracy are not verified."

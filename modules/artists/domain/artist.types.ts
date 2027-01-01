@@ -24,12 +24,14 @@ export interface ArtistEntity {
   id: string;
   name: string;
   slug: string;
-  imageLink: string;
+  nameMy?: string;
+  aliases?: string[];
+  imageLink?: string;
   bannerLink?: string;
   biography?: string;
   biographyMy?: string;
   unknownFact?: string;
-  type: string;
+  type?: string;
   members?: ArtistMember[];
   origin?: string[];
   labels?: string[];

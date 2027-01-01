@@ -60,7 +60,9 @@ test("artist validation rejects unsafe URLs, unsupported types, duplicate songs,
   for (const change of [
     { imageLink: "javascript:alert(1)" },
     { type: "" },
-    { musicGenre: [] },
+    { musicGenre: [""] },
+    { aliases: ["Name", " NAME "] },
+    { imageLink: "not a url" },
     { songs: [17, 17] },
     { songs: [0] },
     { members: [{ name: "", slug: "Bad Slug" }] },
@@ -68,6 +70,23 @@ test("artist validation rejects unsafe URLs, unsupported types, duplicate songs,
     { id: "injected" },
   ]) assert.equal(CreateArtistSchema.safeParse({ ...content, slug: "artist", ...change }).success, false);
   assert.equal(ArtistContentSchema.safeParse({ ...content, slug: "changed" }).success, false);
+});
+
+test("basic profiles need only a name and immutable slug; unknown metadata stays absent", () => {
+  const parsed = CreateArtistSchema.parse({ name: "Independent artist", slug: "independent-artist" });
+  assert.deepEqual(parsed, { name: "Independent artist", slug: "independent-artist", musicGenre: [], songs: [] });
+  assert.equal(ArtistContentSchema.safeParse({ name: "Artist", songs: [], musicGenre: [] }).success, true);
+  assert.deepEqual(CreateArtistSchema.parse({ ...parsed, nameMy: " မြန်မာ ", aliases: [" Alt spelling "] }).aliases, ["Alt spelling"]);
+  const value = new FormData();
+  value.set("name", "Artist");
+  value.set("slug", "artist");
+  value.set("nameMy", "မြန်မာ");
+  value.set("aliases", "Alternate\nAnother");
+  const decoded = CreateArtistSchema.parse(artistFormInput(value, true));
+  assert.deepEqual(decoded.aliases, ["Alternate", "Another"]);
+  assert.equal(decoded.imageLink, undefined);
+  assert.equal(decoded.type, undefined);
+  assert.equal(decoded.nameMy, "မြန်မာ");
 });
 
 test("artist form decoding clears optional values and parses lists, members and socials", () => {

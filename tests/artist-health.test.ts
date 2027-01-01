@@ -93,3 +93,19 @@ test("authorizes before either read and fails closed on scan limits or read erro
   await assert.rejects(loadArtistHealth({ authorize: async () => {}, listArtists: async () => Array.from({ length: ARTIST_HEALTH_RECORD_LIMIT + 1 }, (_, i) => ({ id: String(i) })), listSongs }), ArtistHealthLimitError);
   await assert.rejects(loadArtistHealth({ authorize: async () => {}, listArtists, listSongs: async () => { throw Error("read failed"); } }), /read failed/);
 });
+
+
+test("artist health recognizes reviewed Burmese names and aliases without guessing identity", () => {
+  const report = buildArtistHealth([
+    { ...profile("1", "Artist", "artist", [1]), nameMy: "မြန်မာ", aliases: ["Alt Name", "Artist"] },
+    { ...profile("2", "Other", "other"), aliases: ["ALT NAME"] },
+  ], [
+    { mmid: 1, songName: "Linked", artistName: [{ name: "မြန်မာ", slug: "artist" }] },
+    { mmid: 2, songName: "Unlinked", artistName: [{ name: "alt name" }] },
+  ]);
+  assert.equal(report.counts.linkedCredits, 1);
+  assert.equal(report.creditGroups.length, 1);
+  assert.equal(report.creditGroups[0].kind, "ambiguous-name");
+  assert.equal(report.creditGroups[0].candidates.length, 2);
+  assert.equal(report.duplicates.length, 1);
+});
