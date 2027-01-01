@@ -9,3 +9,5 @@ export * from "./domain/artist.types";
 export * from "./application/artist.dto";
 export * from "./application/artist.validation";
 export * from "./application/artist-write.error";
+
+export { listArtistsForHealth } from "./infrastructure/artist-health.repository";
