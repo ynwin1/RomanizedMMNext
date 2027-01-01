@@ -27,7 +27,9 @@ export class ArtistService {
     const content = ArtistContentSchema.parse(input);
     const artist = await this.artists.update(artistSlug, expectedRevision, content, updatedBy);
     if (artist) return artist;
-    if (!(await this.artists.findBySlug(artistSlug))) throw new NotFoundError("Artist not found", "ARTIST_NOT_FOUND");
+    const existing = await this.artists.findBySlug(artistSlug);
+    if (!existing) throw new NotFoundError("Artist not found", "ARTIST_NOT_FOUND");
+    if (existing.mergedInto) throw new ArtistConflictError("This profile is archived. Edit its canonical target instead.");
     throw new ArtistConflictError();
   }
 
@@ -57,6 +59,17 @@ export class ArtistService {
       throw new NotFoundError(`Artist with slug ${slug} was not found`, "ARTIST_NOT_FOUND");
     }
     return artist;
+  }
+
+  /** Resolve an archived URL to one active verified target. No unbounded redirect chains. */
+  async getCanonicalProfile(slug: string): Promise<ArtistEntity> {
+    const profile = await this.getBySlug(slug);
+    if (!profile.mergedInto) return profile;
+    const target = await this.getBySlug(profile.mergedInto.slug);
+    if (target.id !== profile.mergedInto.artistId || target.mergedInto || target.id === profile.id) {
+      throw new NotFoundError("Artist redirect target is invalid", "ARTIST_NOT_FOUND");
+    }
+    return target;
   }
 
   async getCatalogue(page: number, limit: number, query = ""): Promise<ArtistCataloguePage> {

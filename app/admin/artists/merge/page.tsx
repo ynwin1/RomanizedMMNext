@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { requireAdmin } from "@/infrastructure/auth";
 import { logger } from "@/infrastructure/logging/logger";
-import { artistService, ArtistSlugSchema, listArtistsForHealth } from "@/modules/artists";
+import { artistService, ArtistSlugSchema, listArtistsForHealth, hasArchivedArtistRedirects } from "@/modules/artists";
 import { listSongsForArtistHealth } from "@/modules/songs";
 import { loadArtistHealthSnapshot } from "@/modules/admin/application/artist-health";
+import MergeForm from "./merge-form";
 import { buildArtistMergePlan } from "@/modules/admin/application/artist-merge-plan";
 
 function artistEdit(slug: string) { return `/admin/artists/${encodeURIComponent(slug)}/edit`; }
@@ -23,7 +24,7 @@ export default async function ArtistMergePage({ searchParams }: { searchParams: 
           artistService.getArtistForEdit(source), artistService.getArtistForEdit(target),
           loadArtistHealthSnapshot({ authorize: async () => principal, listArtists: listArtistsForHealth, listSongs: listSongsForArtistHealth }),
         ]);
-        plan = buildArtistMergePlan(sourceArtist, targetArtist, snapshot.songs);
+        plan = buildArtistMergePlan(sourceArtist, targetArtist, snapshot.songs, await hasArchivedArtistRedirects(sourceArtist.id));
       } catch (cause) {
         logger.error("Artist merge preview failed", cause);
         error = "Could not generate a complete preview. Make sure both artists exist and retry.";
@@ -33,7 +34,7 @@ export default async function ArtistMergePage({ searchParams }: { searchParams: 
   return <section className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><h1 className="text-3xl font-bold">Artist merge preview</h1>
-        <p className="mt-2 max-w-3xl text-sm text-zinc-400">Compare two profiles confirmed to represent the same performer. Preview only; no identity or song records are modified.</p></div>
+        <p className="mt-2 max-w-3xl text-sm text-zinc-400">Compare two profiles confirmed to represent the same performer. Preview first, then apply only after confirming the identities.</p></div>
       <Link href="/admin/artists/health" className="rounded border border-zinc-700 px-4 py-2">Artist health</Link>
     </div>
     <form method="get" className="grid gap-3 rounded-xl border border-zinc-800 p-4 sm:grid-cols-2">
@@ -48,7 +49,7 @@ export default async function ArtistMergePage({ searchParams }: { searchParams: 
         <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4"><p className="text-sm text-zinc-400">Duplicate source (retain archive)</p><Link href={artistEdit(plan.source.slug)} className="mt-2 block text-xl font-semibold underline">{plan.source.name}</Link><p className="text-sm text-zinc-400">{plan.source.slug}</p></div>
         <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4"><p className="text-sm text-zinc-400">Canonical target (keep)</p><Link href={artistEdit(plan.target.slug)} className="mt-2 block text-xl font-semibold underline">{plan.target.name}</Link><p className="text-sm text-zinc-400">{plan.target.slug}</p></div>
       </div>
-      <p className="rounded border border-zinc-800 p-4 text-sm">The proposed merge would redirect the source slug to the target, retain the source record for audit, and combine relevant song references without overwriting target metadata. Name-only credits remain unresolved and require separate review. Apply will be enabled after canonical song credit integrity and redirect safeguards are implemented.</p>
+      <p className="rounded border border-zinc-800 p-4 text-sm">The proposed merge would redirect the source slug to the target, retain the source record for audit, and combine relevant song references without overwriting target metadata. Name-only credits remain unresolved and require separate review. Only explicit source credits are transferred. Source-only reverse references and conflicting facts remain archived for review.</p>
       {plan.blockers.length > 0 && <div role="alert" className="rounded border border-red-800 bg-red-950/30 p-4"><h2 className="font-semibold">Blockers</h2><ul className="mt-2 list-disc pl-5 text-sm">{plan.blockers.map((warning, i) => <li key={i}>{warning}</li>)}</ul></div>}
       {plan.warnings.length > 0 && <div className="rounded border border-amber-800 p-4"><h2 className="font-semibold">Review before merging</h2><ul className="mt-2 list-disc pl-5 text-sm text-zinc-300">{plan.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></div>}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -62,6 +63,7 @@ export default async function ArtistMergePage({ searchParams }: { searchParams: 
         </tbody></table></div> : <p className="text-sm text-zinc-400">No explicit source-slug credits found.</p>}
         {plan.changes.length > 100 && <p className="text-sm text-amber-300">Preview displays the first 100 affected songs. Total includes all changes.</p>}
       </section>
+      {!plan.blockers.length && <MergeForm key={plan.fingerprint} source={plan.source.slug} target={plan.target.slug} fingerprint={plan.fingerprint} />}
     </>}
   </section>;
 }

@@ -12,7 +12,8 @@ export async function GET(
 ) {
   try {
     const { slug } = await props.params;
-    const { id, ...artist } = await artistService.getBySlug(slug);
+    const { id, ...artist } = await artistService.getCanonicalProfile(slug);
+    if (artist.slug !== slug) return Response.redirect(new URL("/api/artist/" + encodeURIComponent(artist.slug), request.url), 308);
     return Response.json(artist, { status: 200 });
   } catch (error) {
     if (error instanceof NotFoundError) {

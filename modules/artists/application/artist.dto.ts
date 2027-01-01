@@ -1,4 +1,4 @@
-import type { ArtistEntity, ArtistMember, ArtistSocials } from "../domain/artist.types";
+import type { ArtistEntity, ArtistMember, ArtistSocials, ArtistArchive } from "../domain/artist.types";
 
 export interface ArtistCatalogueRecord {
   name: string;
@@ -39,6 +39,7 @@ export interface ArtistProfile {
 }
 
 export interface AdminArtistRecord {
+  mergedInto?: ArtistArchive;
   name: string;
   slug: string;
   type?: string;

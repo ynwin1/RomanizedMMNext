@@ -1,6 +1,6 @@
 import Image from "@/app/components/media/ResilientImage";
 import Link from "next/link";
-import {notFound} from "next/navigation";
+import {notFound, permanentRedirect} from "next/navigation";
 import {getTranslations} from "next-intl/server";
 import type {Metadata} from "next";
 import Biography from "@/app/components/artist/biography";
@@ -17,7 +17,7 @@ export async function generateMetadata({params}: Params): Promise<Metadata> {
   try {
     const {locale, slug} = await params;
     if (!slug || !locale) throw new Error("Missing artist slug or locale");
-    const artist = await artistService.getBySlug(slug);
+    const artist = await artistService.getCanonicalProfile(slug);
     const seo = artistSeo(artist, locale);
     return {
       title: seo.title, description: seo.description, category: "Music",
@@ -55,13 +55,15 @@ export default async function Page({params}: Params) {
   let artist: ArtistEntity;
   let artistSongs: SongEntity[] = [];
   try {
-    artist = await artistService.getBySlug(slug);
+    artist = await artistService.getCanonicalProfile(slug);
     if (artist.songs?.length) artistSongs = await songService.getSongsByMmids(artist.songs);
     artistSongs.sort((a, b) => a.songName.localeCompare(b.songName));
   } catch (error) {
     logger.error("Failed to fetch artist page data", error);
     return notFound();
   }
+
+  if (artist.slug !== slug) permanentRedirect(`/${locale}/artist/${encodeURIComponent(artist.slug)}`);
 
   const translator = await getTranslations("ArtistPage");
   const seo = artistSeo(artist, locale, artistSongs);

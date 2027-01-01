@@ -7,7 +7,7 @@ export type ArtistLinkProfile = ArtistIdentity & { songs: number[]; revision: nu
 /** Called within the same transaction as the song write. */
 export async function readArtistLinkProfiles(ids: string[], session: ClientSession): Promise<ArtistLinkProfile[]> {
   if (!ids.length) return [];
-  const rows = await Artist.find({ _id: { $in: ids } }).select("name nameMy aliases slug songs __v")
+  const rows = await Artist.find({ _id: { $in: ids }, mergedInto: null }).select("name nameMy aliases slug songs __v")
     .session(session).lean();
   return rows.map(row => ({ id: String(row._id), name: row.name, nameMy: row.nameMy, aliases: row.aliases,
     slug: row.slug, songs: row.songs ?? [], revision: row.__v ?? 0 }));
@@ -19,7 +19,7 @@ export async function updateArtistSongLink(profile: ArtistLinkProfile, mmid: num
   const version = profile.revision === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: profile.revision };
   if (operation === "add" && !profile.songs.includes(mmid) && profile.songs.length >= 5000)
     throw new Error("Artist song references exceed their safety limit.");
-  const result = await Artist.updateOne({ _id: profile.id, slug: profile.slug, ...version }, {
+  const result = await Artist.updateOne({ _id: profile.id, slug: profile.slug, mergedInto: null, ...version }, {
     ...(operation === "add" ? { $addToSet: { songs: mmid } } : { $pull: { songs: mmid } }),
     ...(actor ? { $set: { updatedBy: actor } } : {}), $inc: { __v: 1 },
   }, { session, runValidators: true, upsert: false });
