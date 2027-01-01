@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.test.json",
+  "compilerOptions": {
+    "outDir": ".notification-dist"
+  },
+  "include": [
+    "infrastructure/notifications/song-request-notification-job.ts"
+  ],
+  "exclude": ["node_modules", ".next", ".test-dist", ".notification-dist"]
+}

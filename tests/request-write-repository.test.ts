@@ -133,12 +133,12 @@ test("ordinary status-only completion does not queue an email or imply a linked 
   await new MongoSongRequestRepository().updateStatus(id, 2, "completed", "admin-1");
 });
 
-test("the outbox is optional and accepts only valid pending metadata in phase one", () => {
+test("the outbox is optional and requires valid status and queue timestamp", () => {
   const request = new SongRequest({ songName: "Song", artist: "Artist" });
   assert.equal(request.fulfillmentNotification, undefined);
   assert.equal(request.validateSync(), undefined);
   const queued = new SongRequest({ songName: "Song", artist: "Artist", fulfillmentNotification: { status: "pending", queuedAt: new Date() } });
   assert.equal(queued.validateSync(), undefined);
-  const invalid = new SongRequest({ songName: "Song", artist: "Artist", fulfillmentNotification: { status: "sent" } });
+  const invalid = new SongRequest({ songName: "Song", artist: "Artist", fulfillmentNotification: { status: "invalid", queuedAt: new Date() } });
   assert.ok(invalid.validateSync());
 });
