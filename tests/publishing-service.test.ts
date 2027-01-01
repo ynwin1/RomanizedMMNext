@@ -76,7 +76,7 @@ const publishedSong = {
   isRequested: true,
 };
 
-test("publish creates canonical song, links resolved artists, completes request, then approves ingestion", async () => {
+test("publish creates canonical song, completes request, then approves ingestion", async () => {
   const calls: string[] = [];
   let createInput: any;
 
@@ -98,15 +98,6 @@ test("publish creates canonical song, links resolved artists, completes request,
         assert.equal(actor, "admin-1");
         calls.push("song");
         return publishedSong;
-      },
-    } as any,
-    {
-      addSongReference: async (slug: string, mmid: number, actor?: string) => {
-        assert.equal(slug, "known-artist");
-        assert.equal(mmid, 200);
-        assert.equal(actor, "admin-1");
-        calls.push("artist:" + slug);
-        return {} as any;
       },
     } as any,
     {
@@ -148,7 +139,6 @@ test("publish creates canonical song, links resolved artists, completes request,
   ]);
   assert.deepEqual(calls, [
     "song",
-    "artist:known-artist",
     "request:completed",
     "ingestion:approved",
   ]);
@@ -174,12 +164,6 @@ test("publish resumes from an existing canonical song instead of creating a dupl
       createPublishedSong: async () => { creates++; return publishedSong; },
     } as any,
     {
-      addSongReference: async () => {
-        calls.push("artist");
-        return {} as any;
-      },
-    } as any,
-    {
       getAdminDetail: async () => ({
         id: requestId,
         status: "completed",
@@ -197,7 +181,7 @@ test("publish resumes from an existing canonical song instead of creating a dupl
   assert.equal(result.mmid, 200);
   assert.equal(creates, 0);
   assert.equal(nextIds, 0);
-  assert.deepEqual(calls, ["artist", "approve"]);
+  assert.deepEqual(calls, ["approve"]);
 });
 
 test("publish retries a concurrent MMID collision", async () => {
@@ -219,7 +203,6 @@ test("publish retries a concurrent MMID collision", async () => {
         return { ...publishedSong, mmid: input.mmid };
       },
     } as any,
-    { addSongReference: async () => ({} as any) } as any,
     {
       getAdminDetail: async () => ({ id: requestId, status: "completed", revision: 4 } as any),
       fulfillWithSong: async () => { throw new Error("already completed: no notification or link write expected"); },
@@ -250,7 +233,6 @@ test("publish recovers a same-ingestion create race through source ingestion ide
         throw new DuplicatePublishedSongError();
       },
     } as any,
-    { addSongReference: async () => ({} as any) } as any,
     {
       getAdminDetail: async () => ({ id: requestId, status: "completed", revision: 4 } as any),
       fulfillWithSong: async () => { throw new Error("already completed: no notification or link write expected"); },
@@ -273,7 +255,6 @@ test("publish rejects incomplete drafts before canonical writes", async () => {
       createPublishedSong: async () => { writes++; return publishedSong; },
     } as any,
     {} as any,
-    {} as any,
   );
 
   await assert.rejects(() => service.publish(ingestionId), DraftNotPublishableError);
@@ -283,7 +264,6 @@ test("publish rejects incomplete drafts before canonical writes", async () => {
 test("publish rejects workflow states that are not reviewed or already approved", async () => {
   const service = new PublishingService(
     { getById: async () => ingestion("failed") } as any,
-    {} as any,
     {} as any,
     {} as any,
     {} as any,
@@ -319,7 +299,6 @@ test("publish converts aligned reviewed lyric blocks into canonical lyricsV2", a
         return { ...publishedSong, lyricsV2: input.lyricsV2 };
       },
     } as any,
-    { addSongReference: async () => ({} as any) } as any,
     {
       getAdminDetail: async () => ({ id: requestId, status: "completed", revision: 4 } as any),
       fulfillWithSong: async () => { throw new Error("already completed: no notification or link write expected"); },
@@ -369,7 +348,6 @@ test("publish rejects misaligned reviewed lyrics before canonical writes", async
       createPublishedSong: async () => { writes++; return publishedSong; },
     } as any,
     {} as any,
-    {} as any,
   );
 
   await assert.rejects(
@@ -401,7 +379,6 @@ test("publish rejects nonblank output on a Burmese section break", async () => {
       createPublishedSong: async () => { writes++; return publishedSong; },
     } as any,
     {} as any,
-    {} as any,
   );
 
   await assert.rejects(
@@ -423,7 +400,6 @@ test("publish resumes a partially fulfilled accepted request using the existing 
       getNextMmid: async () => { throw new Error("should reuse published song"); },
       createPublishedSong: async () => { throw new Error("should not duplicate song"); },
     } as any,
-    { addSongReference: async () => ({} as any) } as any,
     {
       getAdminDetail: async () => ({ id: requestId, songName: "Requested Song", artist: "Artist", status: "accepted", revision: 4 }),
       fulfillWithSong: async (id, mmid, actor) => {
@@ -447,7 +423,6 @@ test("publish refuses a source request already linked to another song before cre
       getNextMmid: async () => { throw new Error("should not allocate mmid"); },
       createPublishedSong: async () => { throw new Error("should not create another song"); },
     } as any,
-    { addSongReference: async () => { throw new Error("should not modify artists"); } } as any,
     {
       getAdminDetail: async () => ({ id: requestId, songName: "Requested Song", artist: "Artist", status: "completed", fulfilledSongMmid: 999, revision: 4 }),
       fulfillWithSong: async () => { throw new Error("should not fulfill again"); },

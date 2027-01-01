@@ -1,4 +1,3 @@
-import { artistService } from "@/modules/artists";
 import { contentDraftService } from "@/modules/content-drafts";
 import { ingestionService } from "@/modules/ingestions";
 import { songRequestService } from "@/modules/requests";
@@ -9,7 +8,6 @@ export const publishingService = new PublishingService(
   ingestionService,
   contentDraftService,
   songService,
-  artistService,
   songRequestService,
 );
 
