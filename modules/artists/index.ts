@@ -43,3 +43,9 @@ export const artistResearchService = new ArtistResearchService({
 export * from "./application/artist-research.validation";
 export type { ArtistResearchRecord, ArtistResearchStatus } from "./application/artist-research.service";
 export { buildSpotifyArtistResearch } from "./application/spotify-artist-research";
+
+import { ArtistResearchReviewService } from "./application/artist-research-review";
+import { commitResearchReview } from "./infrastructure/artist-research-review.repository";
+export const artistResearchReviewService = new ArtistResearchReviewService(commitResearchReview);
+export { listResearchQueue, getResearchCandidate } from "./infrastructure/artist-research-review.repository";
+export * from "./application/artist-research-review";

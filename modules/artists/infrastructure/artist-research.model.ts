@@ -25,6 +25,7 @@ const schema = new Schema<ArtistResearchDocument>({
   reviewedBy: String, reviewedAt: Date, reviewNote: String, previousValue: Schema.Types.Mixed,
 }, { timestamps: true });
 schema.index({ status: 1, createdAt: -1 });
+schema.index({ artistSlug: 1, status: 1, createdAt: -1, _id: -1 });
 
 const ArtistResearchModel: Model<ArtistResearchDocument> =
   mongoose.models.ArtistResearchSuggestion || mongoose.model("ArtistResearchSuggestion", schema);
