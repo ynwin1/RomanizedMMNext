@@ -6,6 +6,7 @@ export const adminNavigation = [
   { href: "/admin/requests", label: "Requests", description: "Review incoming song requests." },
   { href: "/admin/cover-submissions", label: "Cover Submissions", description: "Review YouTube interpretations." },
   { href: "/admin/lyrics-health", label: "Lyrics Health", description: "Monitor canonical lyric quality." },
+  { href: "/admin/seo", label: "SEO Insights", description: "Monitor search traffic and content opportunities." },
 ] as const;
 
 export function isAdminRouteActive(pathname: string, href: string): boolean {

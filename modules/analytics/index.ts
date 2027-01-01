@@ -5,3 +5,6 @@ const countryStatRepository = new MongoCountryStatRepository();
 export const analyticsService = new AnalyticsService(countryStatRepository);
 
 export * from "./domain/country-stat.types";
+
+export { getSearchConsoleReport } from "./infrastructure/google-search-console";
+export * from "./application/search-console-report";
