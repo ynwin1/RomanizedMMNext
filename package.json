@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "check:boundaries": "node scripts/check-boundaries.mjs",
+    "notifications:test-email": "tsc -p tsconfig.test.json && node -r ./test-register.cjs scripts/song-request-test-email.mjs",
     "evaluate:moodometer": "tsc -p tsconfig.test.json && node scripts/evaluate-moodometer.mjs",
     "evaluate:romanization": "tsc -p tsconfig.test.json && node -r ./test-register.cjs scripts/evaluate-romanization.mjs",
     "test": "rm -rf .test-dist && tsc -p tsconfig.test.json && node -r ./test-register.cjs --test --test-concurrency=1 .test-dist/tests/*.test.js && node --test tests/romanization-reference-audit.test.mjs && node --test tests/auto-sync-audio.test.mjs && node --test tests/auto-sync-vocals.test.mjs && node --test tests/auto-sync-transcription.test.mjs && node -r ./test-register.cjs --test tests/auto-sync-evaluation-runner.test.mjs && node -r ./test-register.cjs --test tests/auto-sync-pilot.test.mjs",
