@@ -15,7 +15,7 @@
 
 ## Phase 2 — Email template and Resend adapter
 
-- A pure, reusable English fulfillment template renders HTML and plain text from the canonical published song name, artist list and MMID. It uses the site's Taunggyi Mist palette, inline email-client-friendly styling, escaped catalogue data, and the same shared canonical URL builder used by the public site.
+- A pure, reusable English fulfillment template renders HTML and plain text from the canonical published song name, artist list and MMID. It uses inline email-client-friendly styling with an unfilled bordered layout and a black button with white text, escaped catalogue data, and the same shared canonical URL builder used by the public site. The subject includes the canonical song name.
 - The provider-neutral `EmailTransport` contract accepts a single recipient, both content formats and a caller-owned idempotency key, and returns the provider's acceptance ID (not proof of inbox delivery).
 - The Resend HTTPS adapter uses the existing platform fetch/validation stack, a ten-second timeout, redirect rejection, and a caller-supplied idempotency key. No new npm dependency. It classifies rate limits, quotas, configuration failures, rejections, conflicts and uncertain outcomes without exposing raw provider messages or email addresses in error logs.
 - A test-only CLI renders synthetic metadata. By default it previews plain text; `--html` outputs the HTML preview. Neither preview requires credentials or performs network calls. Only `--send` explicitly sends a single **[TEST]** email to the server-configured test address. The button opens the catalogue rather than a fake song. It never queries the request database and is not called by fulfillment/publishing.

@@ -4,8 +4,6 @@ import type { SongEntity } from "@/modules/songs/domain/song.types";
 
 type NotificationSong = Pick<SongEntity, "songName" | "artistName" | "mmid">;
 
-const SUBJECT = "Your requested song is ready!";
-
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -18,7 +16,7 @@ function displayText(value: string): string {
 
 function renderEmail(input: { songName: string; artist: string; url: string; test: boolean }): EmailContent {
   const { songName, artist, url, test } = input;
-  const subject = test ? "[TEST] " + SUBJECT : SUBJECT;
+  const subject = (test ? "[TEST] " : "") + "Your requested song is ready: " + songName;
   const testNotice = "This is a sample email for testing. The button opens the song catalogue.";
   const footer = test
     ? "This is a test email sent to the configured test recipient. No song request was processed."
@@ -54,33 +52,32 @@ function renderEmail(input: { songName: string; artist: string; url: string; tes
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background:#F6F5ED;color:#1F3831;font-family:Arial,'Myanmar Text','Noto Sans Myanmar',sans-serif;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#F6F5ED;">
-<tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background:#FFFFFF;border:1px solid #D0DDD3;border-radius:14px;overflow:hidden;">
-<tr><td style="padding:26px 28px;background:#1F3831;color:#FFFFFF;">
-<p style="margin:0;font-size:22px;line-height:1.4;font-weight:bold;letter-spacing:-0.3px;">RomanizedMM</p>
-<p style="margin:4px 0 0;font-size:13px;color:#E6EDE5;">Discover Myanmar Music</p>
-</td></tr>
-<tr><td style="padding:30px 28px 26px;">
-${test ? `<p style="margin:0 0 16px;padding:12px;background:#F6F5ED;border:1px solid #D0DDD3;font-size:13px;line-height:1.5;">${testNotice}</p>` : ""}
-<h1 style="margin:0 0 14px;font-size:28px;line-height:1.25;font-weight:bold;color:#1F3831;">Your song is ready!</h1>
-<p style="margin:0 0 22px;font-size:16px;line-height:1.6;">Good news! The song you requested has been added to RomanizedMM.</p>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#E6EDE5;border:1px solid #D0DDD3;border-radius:10px;">
-<tr><td style="padding:18px 20px;overflow-wrap:anywhere;word-break:break-word;">
-<p style="margin:0 0 6px;font-size:12px;line-height:1.5;color:#52655D;">YOUR REQUESTED SONG</p>
-<p style="margin:0;font-size:21px;line-height:1.4;font-weight:bold;">${safeSong}</p>
-<p style="margin:4px 0 0;font-size:15px;line-height:1.5;color:#52655D;">${safeArtist}</p>
-</td></tr></table>
-<p style="margin:22px 0 18px;font-size:16px;line-height:1.6;">Explore the Burmese lyrics, romanized lyrics and English meaning.</p>
+<body style="margin:0;padding:0;color:#171717;font-family:Arial,'Myanmar Text','Noto Sans Myanmar',sans-serif;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-<tr><td align="center" bgcolor="#246650" style="border-radius:8px;">
-<a href="${safeUrl}" style="display:block;padding:15px 18px;color:#FFFFFF;text-decoration:none;font-size:16px;line-height:1.5;font-weight:bold;">${test ? "View song catalogue" : "View your song"}</a>
-</td></tr></table>
-<p style="margin:14px 0 22px;font-size:12px;line-height:1.5;color:#52655D;overflow-wrap:anywhere;word-break:break-all;">If the button doesn't work, open this link:<br><a style="color:#246650;" href="${safeUrl}">${safeUrl}</a></p>
-<p style="margin:0;font-size:15px;line-height:1.6;">Thank you for supporting Myanmar music!<br><strong>The RomanizedMM Team</strong></p>
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;border:1px solid #DADADA;border-radius:6px;">
+<tr><td style="padding:24px 28px 20px;border-bottom:1px solid #E5E5E5;">
+<p style="margin:0;font-size:20px;line-height:1.4;font-weight:bold;">RomanizedMM</p>
 </td></tr>
-<tr><td style="padding:18px 28px;background:#F6F5ED;border-top:1px solid #D0DDD3;font-size:12px;line-height:1.65;color:#52655D;">
+<tr><td style="padding:26px 28px 28px;">
+${test ? `<p style="margin:0 0 16px;padding:12px;border:1px solid #DADADA;font-size:13px;line-height:1.5;">${testNotice}</p>` : ""}
+<h1 style="margin:0 0 12px;font-size:25px;line-height:1.35;font-weight:bold;">Your song is ready!</h1>
+<p style="margin:0 0 22px;font-size:15px;line-height:1.65;">Good news! The song you requested has been added to RomanizedMM.</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #DADADA;border-radius:4px;">
+<tr><td style="padding:16px 18px;overflow-wrap:anywhere;word-break:break-word;">
+<p style="margin:0 0 6px;font-size:13px;line-height:1.5;color:#616161;">Your requested song</p>
+<p style="margin:0;font-size:20px;line-height:1.4;font-weight:bold;">${safeSong}</p>
+<p style="margin:4px 0 0;font-size:15px;line-height:1.5;color:#616161;">${safeArtist}</p>
+</td></tr></table>
+<p style="margin:22px 0 18px;font-size:15px;line-height:1.65;">Explore the Burmese lyrics, romanized lyrics and English meaning.</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;border-radius:4px;">
+<a href="${safeUrl}" style="display:block;padding:13px 18px;color:#FFFFFF;text-decoration:none;font-size:15px;line-height:1.5;font-weight:bold;">${test ? "View song catalogue" : "View your song"}</a>
+</td></tr></table>
+<p style="margin:14px 0 24px;font-size:12px;line-height:1.6;color:#616161;overflow-wrap:anywhere;word-break:break-all;">If the button doesn't work, open this link:<br><a style="color:#171717;text-decoration:underline;" href="${safeUrl}">${safeUrl}</a></p>
+<p style="margin:0;font-size:15px;line-height:1.65;">Thank you for supporting Myanmar music!<br><strong>The RomanizedMM Team</strong></p>
+</td></tr>
+<tr><td style="padding:18px 28px;border-top:1px solid #E5E5E5;font-size:12px;line-height:1.65;color:#616161;">
 ${escapeHtml(footer)}
 </td></tr></table>
 </td></tr></table>
