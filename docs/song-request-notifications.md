@@ -80,7 +80,16 @@ Activation cutoff prevents accidental backlog sends; choose it deliberately in P
 
 Recommended deployment in Phase 5: schedule a single Render cron service approximately every five minutes, with build command `npm ci && npm run notifications:build`, run command `npm run notifications:process`; verify the sender/domain and opt-in cutoff before enabling. No cron is provisioned now, and the existing site remains unchanged until rollout.
 
-## Remaining phases
+## Phase 4 — Admin monitoring and guarded requeue
 
-4. Admin status/history, preview and explicit retry controls.
+Open **Admin → Requests → Request email history** at `/admin/requests/notifications`. The paginated, searchable history shows only records with an actual outbox (including prior terminals) and can be filtered by delivery status. The listing excludes recipients, hashes and lease tokens. Each request detail shows queue/attempt/retry/acceptance timestamps, the provider acceptance ID where available, safe failure categories, and a bounded history of recorded outcomes (up to 16, recorded from this release onward). Legacy requests without outboxes show that no email was queued. The existing request queue and public DTOs are unchanged.
+
+- Preview uses the same production HTML and text renderer with current canonical published song data, in a sandboxed iframe. It never calls the email provider, and is not an archive of an earlier sent email.
+- A separately authorized, explicitly confirmed action permits **one manual requeue** for a confirmed, inactive failed notification with a supported failure reason, a valid recipient and published song, no possible prior acceptance, no active lease and a still-safe original retry window (if an attempt was journaled).
+- The action compares the failed snapshot atomically, records the authenticated admin and time, preserves queuedAt, attempt counters, recipient/song references, original first-attempt timestamp, fingerprint, provider cooldown and stable per-request idempotency key. It only marks the existing record pending; the worker still enforces activation, payload identity, provider pause and retry-window safety. One requeue increases the total lifetime processing-claim budget from five to at most six; it does not reset the attempt counter.
+- Sent, uncertain, skipped, active, expired-window, payload-changed, and previously manually requeued notifications cannot be manually retried. Check the provider dashboard for uncertain outcomes; do not create a replacement or clear the fingerprint. If the original configuration or content has changed, the worker may reject the retry rather than issue a different email.
+- Requeuing does not activate the worker or make pre-cutoff notifications eligible. No manual send button, historical backfill, provider credential, schedule or live email is introduced.
+
+## Remaining phase
+
 5. Verified domain, test delivery and explicitly authorized production activation. No historical backfill.

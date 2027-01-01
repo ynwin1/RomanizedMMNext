@@ -10,6 +10,13 @@ export type FulfillmentNotificationStatus = typeof FULFILLMENT_NOTIFICATION_STAT
 export type NotificationFailureKind = EmailSendFailureKind |
   "source_unavailable" | "source_lookup" | "payload_changed" | "retry_window_expired" | "attempts_exhausted";
 
+export interface NotificationHistoryEvent {
+  at: Date;
+  status: FulfillmentNotificationStatus;
+  attempt: number;
+  failureKind?: NotificationFailureKind;
+}
+
 export interface SongRequestFulfillmentNotification {
   status: FulfillmentNotificationStatus;
   queuedAt: Date;
@@ -29,6 +36,10 @@ export interface SongRequestFulfillmentNotification {
   providerMessageId?: string;
   sentAt?: Date;
   finishedAt?: Date;
+  manualRetryAt?: Date;
+  manualRetryBy?: string;
+  /** Bounded outcome history; no addresses, raw provider errors, or message bodies. */
+  history?: NotificationHistoryEvent[];
 }
 
 export interface SongRequestEntity {

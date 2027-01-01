@@ -18,7 +18,7 @@ export interface NotificationAttempt {
 
 export type NotificationResolution =
   | { status: "sent"; at: Date; providerMessageId: string }
-  | { status: "retry_wait"; nextAttemptAt: Date; failureKind: NotificationFailureKind; mayHaveSent: boolean; providerPauseUntil?: Date }
+  | { status: "retry_wait"; at: Date; nextAttemptAt: Date; failureKind: NotificationFailureKind; mayHaveSent: boolean; providerPauseUntil?: Date }
   | { status: "failed" | "uncertain" | "skipped"; at: Date; failureKind: NotificationFailureKind; mayHaveSent: boolean; providerPauseUntil?: Date };
 
 export interface SongRequestNotificationRepository {

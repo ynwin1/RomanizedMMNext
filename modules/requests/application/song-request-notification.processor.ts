@@ -90,6 +90,8 @@ export class SongRequestNotificationProcessor {
 
   private async process(claim: NotificationClaim): Promise<{ outcome: BatchOutcome; pause: boolean }> {
     const current = claim.notification;
+    // One explicitly audited requeue may add at most one claim to the lifetime budget.
+    const maxAttempts = NOTIFICATION_MAX_ATTEMPTS + (current.manualRetryAt && current.manualRetryBy ? 1 : 0);
     const priorUncertainty = current.mayHaveSent === true;
     const first = current.firstAttemptAt;
     const expired = (at: Date) => first !== undefined && at.getTime() >= first.getTime() + NOTIFICATION_RETRY_WINDOW_MS;
@@ -106,14 +108,14 @@ export class SongRequestNotificationProcessor {
       const now = this.now();
       const attempts = current.attempts ?? 1;
       const nextAttemptAt = new Date(Math.max(now.getTime() + (BACKOFF_MS[Math.min(attempts - 1, BACKOFF_MS.length - 1)] ?? BACKOFF_MS[0]), pause?.getTime() ?? 0));
-      if (attempts >= NOTIFICATION_MAX_ATTEMPTS) return terminal(kind, mayHaveSent, false, pause);
+      if (attempts >= maxAttempts) return terminal(kind, mayHaveSent, false, pause);
       if (firstAttemptAt && nextAttemptAt.getTime() >= firstAttemptAt.getTime() + NOTIFICATION_RETRY_WINDOW_MS) {
         return terminal("retry_window_expired", mayHaveSent, false, pause);
       }
-      return finish({ status: "retry_wait", nextAttemptAt, failureKind: kind, mayHaveSent, providerPauseUntil: pause });
+      return finish({ status: "retry_wait", at: now, nextAttemptAt, failureKind: kind, mayHaveSent, providerPauseUntil: pause });
     };
 
-    if ((current.attempts ?? 1) > NOTIFICATION_MAX_ATTEMPTS) return terminal("attempts_exhausted", priorUncertainty);
+    if ((current.attempts ?? 1) > maxAttempts) return terminal("attempts_exhausted", priorUncertainty);
     if (expired(this.now())) return terminal("retry_window_expired", priorUncertainty);
     // Inconsistent attempt metadata must fail closed; don't risk a fresh delivery.
     if (Boolean(first) !== Boolean(current.payloadFingerprint) || (priorUncertainty && !first)) {

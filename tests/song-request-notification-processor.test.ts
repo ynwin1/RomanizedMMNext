@@ -244,3 +244,34 @@ test("late resolution from a replaced lease cannot overwrite a newer claim", asy
   assert.equal(store.notification.leaseToken, "new");
   assert.equal(await store.resolve(next, { status: "sent", at: epoch, providerMessageId }), true);
 });
+
+test("one audited retry extends the lifetime claim budget by at most one", async () => {
+  const f = fixture();
+  f.store.notification = { ...f.store.notification, attempts: NOTIFICATION_MAX_ATTEMPTS, manualRetryAt: epoch, manualRetryBy: "admin" };
+  f.setResult(async () => { throw new EmailSendError("configuration"); });
+  assert.equal((await f.run()).failed, 1);
+  assert.equal(f.inputs.length, 1);
+  assert.equal(f.store.notification.attempts, NOTIFICATION_MAX_ATTEMPTS + 1);
+  assert.equal((await f.run()).claimed, 0);
+  const exhausted = fixture();
+  exhausted.store.notification = { ...exhausted.store.notification, attempts: NOTIFICATION_MAX_ATTEMPTS };
+  assert.equal((await exhausted.run()).failed, 1);
+  assert.equal(exhausted.inputs.length, 0);
+});
+
+test("manual requeue preserves original send key and fingerprint; changed provider still blocks delivery", async () => {
+  for (const changed of [false, true]) {
+    const f = fixture();
+    f.setResult(async () => { throw new EmailSendError("rejected"); });
+    assert.equal((await f.run()).failed, 1);
+    f.store.notification = { ...f.store.notification, status: "pending", manualRetryAt: epoch, manualRetryBy: "admin" };
+    if (changed) f.rotateProvider();
+    f.setResult(async () => ({ providerMessageId }));
+    const result = await f.run();
+    assert.equal(result[changed ? "failed" : "sent"], 1);
+    if (changed) {
+      assert.equal(f.inputs.length, 1);
+      assert.equal(f.store.notification.failureKind, "payload_changed");
+    } else assert.deepEqual(f.inputs[0], f.inputs[1]);
+  }
+});
