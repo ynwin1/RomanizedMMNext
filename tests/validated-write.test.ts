@@ -79,6 +79,8 @@ test("SongRequestService validates create input before repository access", async
 
   await assert.rejects(() => service.create({ artist: "Artist" }));
   await assert.rejects(() => service.create({ songName: "Song", artist: "Artist", injected: true }));
+  await assert.rejects(() => service.create({ songName: "Song", artist: "Artist", fulfilledSongMmid: 17 }));
+  await assert.rejects(() => service.create({ songName: "Song", artist: "Artist", fulfillmentNotification: { status: "pending", queuedAt: new Date() } }));
   assert.equal(creates, 0);
 
   const created = await service.create({ songName: "Song", artist: "Artist", notifyEmail: "" });

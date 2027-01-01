@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const SongRequestNotificationEmailSchema = z.string().email({ message: "Invalid email address." });
+
 export const SongRequestInputSchema = z.object({
   songName: z.string().min(1, { message: "Song Name is required." }),
   artist: z.string().min(1, { message: "Artist is required." }),
@@ -11,7 +13,7 @@ export const SongRequestInputSchema = z.object({
     { message: "50 words maximum" },
   ),
   notifyEmail: z.string().optional().transform(val => val === "" ? undefined : val)
-    .pipe(z.string().email({ message: "Invalid email address." }).optional()),
+    .pipe(SongRequestNotificationEmailSchema.optional()),
 }).strict();
 
 export const SongRequestIdSchema = z.string().regex(/^[a-f\d]{24}$/i, "Invalid request id");

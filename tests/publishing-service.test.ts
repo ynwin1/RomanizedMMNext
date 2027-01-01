@@ -117,9 +117,9 @@ test("publish creates canonical song, links resolved artists, completes request,
         status: "accepted",
         revision: 3,
       }),
-      updateStatus: async (_id: unknown, revision: number, status: any, actor?: string) => {
-        assert.equal(revision, 3);
-        assert.equal(status, "completed");
+      fulfillWithSong: async (id: unknown, mmid: number, actor: string) => {
+        assert.equal(id, requestId);
+        assert.equal(mmid, 200);
         assert.equal(actor, "admin-1");
         calls.push("request:completed");
         return {} as any;
@@ -185,7 +185,7 @@ test("publish resumes from an existing canonical song instead of creating a dupl
         status: "completed",
         revision: 4,
       } as any),
-      updateStatus: async () => {
+      fulfillWithSong: async () => {
         calls.push("request-write");
         return {} as any;
       },
@@ -222,7 +222,7 @@ test("publish retries a concurrent MMID collision", async () => {
     { addSongReference: async () => ({} as any) } as any,
     {
       getAdminDetail: async () => ({ id: requestId, status: "completed", revision: 4 } as any),
-      updateStatus: async () => ({} as any),
+      fulfillWithSong: async () => { throw new Error("already completed: no notification or link write expected"); },
     } as any,
   );
 
@@ -253,7 +253,7 @@ test("publish recovers a same-ingestion create race through source ingestion ide
     { addSongReference: async () => ({} as any) } as any,
     {
       getAdminDetail: async () => ({ id: requestId, status: "completed", revision: 4 } as any),
-      updateStatus: async () => ({} as any),
+      fulfillWithSong: async () => { throw new Error("already completed: no notification or link write expected"); },
     } as any,
   );
 
@@ -322,7 +322,7 @@ test("publish converts aligned reviewed lyric blocks into canonical lyricsV2", a
     { addSongReference: async () => ({} as any) } as any,
     {
       getAdminDetail: async () => ({ id: requestId, status: "completed", revision: 4 } as any),
-      updateStatus: async () => ({} as any),
+      fulfillWithSong: async () => { throw new Error("already completed: no notification or link write expected"); },
     } as any,
   );
 
@@ -410,4 +410,48 @@ test("publish rejects nonblank output on a Burmese section break", async () => {
       /section breaks/.test(error.message),
   );
   assert.equal(writes, 0);
+});
+
+
+test("publish resumes a partially fulfilled accepted request using the existing song", async () => {
+  let fulfilled = 0;
+  const service = new PublishingService(
+    { getById: async () => ingestion(), transition: async () => ({} as any) } as any,
+    { getByIngestionId: async () => draft() } as any,
+    {
+      getPublishedByIngestion: async () => publishedSong,
+      getNextMmid: async () => { throw new Error("should reuse published song"); },
+      createPublishedSong: async () => { throw new Error("should not duplicate song"); },
+    } as any,
+    { addSongReference: async () => ({} as any) } as any,
+    {
+      getAdminDetail: async () => ({ id: requestId, songName: "Requested Song", artist: "Artist", status: "accepted", revision: 4 }),
+      fulfillWithSong: async (id, mmid, actor) => {
+        assert.equal(id, requestId);
+        assert.equal(mmid, 200);
+        assert.equal(actor, "admin-1");
+        fulfilled++;
+      },
+    },
+  );
+  await service.publish(ingestionId, "admin-1");
+  assert.equal(fulfilled, 1);
+});
+
+test("publish refuses a source request already linked to another song before creating or fulfilling", async () => {
+  const service = new PublishingService(
+    { getById: async () => ingestion() } as any,
+    { getByIngestionId: async () => draft() } as any,
+    {
+      getPublishedByIngestion: async () => null,
+      getNextMmid: async () => { throw new Error("should not allocate mmid"); },
+      createPublishedSong: async () => { throw new Error("should not create another song"); },
+    } as any,
+    { addSongReference: async () => { throw new Error("should not modify artists"); } } as any,
+    {
+      getAdminDetail: async () => ({ id: requestId, songName: "Requested Song", artist: "Artist", status: "completed", fulfilledSongMmid: 999, revision: 4 }),
+      fulfillWithSong: async () => { throw new Error("should not fulfill again"); },
+    },
+  );
+  await assert.rejects(() => service.publish(ingestionId, "admin-1"), PublicationStateError);
 });

@@ -1,5 +1,5 @@
 import mongoose, { Schema, Model, models } from "mongoose";
-import type { StoredSongRequestStatus } from "../domain/song-request.types";
+import type { SongRequestFulfillmentNotification, StoredSongRequestStatus } from "../domain/song-request.types";
 
 export interface ISongRequest extends mongoose.Document {
   songName: string;
@@ -14,7 +14,13 @@ export interface ISongRequest extends mongoose.Document {
   updatedBy?: string;
   status?: StoredSongRequestStatus;
   fulfilledSongMmid?: number;
+  fulfillmentNotification?: SongRequestFulfillmentNotification;
 }
+
+const FulfillmentNotificationSchema = new Schema<SongRequestFulfillmentNotification>({
+  status: { type: String, enum: ["pending"], required: true },
+  queuedAt: { type: Date, required: true },
+}, { _id: false });
 
 const SongRequestSchema: Schema<ISongRequest> = new Schema({
   songName: { type: String, required: true },
@@ -28,6 +34,7 @@ const SongRequestSchema: Schema<ISongRequest> = new Schema({
   updatedBy: { type: String },
   status: { type: String, enum: ["pending", "reviewing", "accepted", "rejected", "completed", "added"], default: "pending" },
   fulfilledSongMmid: {type:Number,min:1},
+  fulfillmentNotification: { type: FulfillmentNotificationSchema, default: undefined },
 }, { timestamps: true });
 
 const SongRequest: Model<ISongRequest> = models.SongRequest || mongoose.model("SongRequest", SongRequestSchema);

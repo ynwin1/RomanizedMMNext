@@ -116,7 +116,7 @@ export class PublishingService {
       "getPublishedByIngestion" | "getNextMmid" | "createPublishedSong"
     >,
     private readonly artists: Pick<ArtistService, "addSongReference">,
-    private readonly requests: Pick<SongRequestService, "getAdminDetail" | "updateStatus">,
+    private readonly requests: Pick<SongRequestService, "getAdminDetail" | "fulfillWithSong">,
   ) {}
 
   async publish(ingestionId: unknown, updatedBy?: string): Promise<SongEntity> {
@@ -130,7 +130,18 @@ export class PublishingService {
     // draft cannot accidentally be finalized.
     mapDraft(draft, 1);
 
+    const request = await this.requests.getAdminDetail(ingestion.songRequestId);
+    if (request.status !== "accepted" && request.status !== "completed") {
+      throw new PublicationStateError("The source request is not accepted.");
+    }
+    if (request.status === "accepted" && !updatedBy?.trim()) {
+      throw new PublicationStateError("Admin identity is required to fulfill the source request.");
+    }
+
     let song = await this.songs.getPublishedByIngestion(ingestion.id);
+    if (request.fulfilledSongMmid != null && song?.mmid !== request.fulfilledSongMmid) {
+      throw new PublicationStateError("The source request is already linked to a different song.");
+    }
     if (!song) song = await this.createSongWithRetry(draft, ingestion.id, updatedBy);
 
     for (const artist of draft.artists) {
@@ -139,18 +150,12 @@ export class PublishingService {
       }
     }
 
-    const request = await this.requests.getAdminDetail(ingestion.songRequestId);
-    if (request.status !== "completed") {
-      if (request.status !== "accepted") {
-        throw new PublicationStateError("The source request is not accepted.");
-      }
-      await this.requests.updateStatus(
-        request.id,
-        request.revision,
-        "completed",
-        updatedBy,
-      );
+    if (request.status === "accepted" && updatedBy) {
+      // Same completion/outbox operation as direct admin song creation.
+      await this.requests.fulfillWithSong(request.id, song.mmid, updatedBy);
     }
+    // Historically completed requests (including those without a linked MMID) are
+    // deliberately not rewritten or queued when an old ingestion is retried.
 
     ingestion = await this.ingestions.getById(ingestion.id);
     if (ingestion.status !== "approved") {

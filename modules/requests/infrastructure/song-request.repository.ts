@@ -6,6 +6,7 @@ import { openRequestResetFilter } from "./song-request.bulk-reject";
 import connectDB from "@/infrastructure/database/mongodb";
 import type { CreateSongRequestInput, SongRequestEntity, SongRequestStatus, StoredSongRequestStatus } from "../domain/song-request.types";
 import SongRequest, { type ISongRequest } from "./song-request.model";
+import { SongRequestNotificationEmailSchema } from "../application/song-request.validation";
 import { ISongRequestRepository } from "../application/song-request.repository";
 
 type SongRequestPersistenceRecord = Pick<ISongRequest, Exclude<keyof SongRequestEntity, "id">> & { _id?: unknown };
@@ -40,13 +41,37 @@ export class MongoSongRequestRepository implements ISongRequestRepository {
       .sort({createdAt:-1,_id:-1}).limit(100).lean();
     return results.map(request=>({...toEntity(request),status:"accepted" as const,revision:request.__v??0}));
   }
-  async fulfillAccepted(id:string,songMmid:number,updatedBy:string):Promise<boolean> {
+  async fulfillAccepted(id: string, songMmid: number, updatedBy: string): Promise<boolean> {
     await connectDB();
-    const result=await SongRequest.updateOne(
-      {_id:id,status:"accepted",fulfilledSongMmid:{$exists:false}},
-      {$set:{status:"completed",fulfilledSongMmid:songMmid,updatedBy},$inc:{__v:1}},
-      {runValidators:true});
-    return result.modifiedCount===1;
+    const eligible = {
+      _id: id,
+      status: "accepted",
+      fulfilledSongMmid: { $exists: false },
+      fulfillmentNotification: { $exists: false },
+    };
+    const request = await SongRequest.findOne(eligible).select("notifyEmail").lean();
+    if (!request) return false;
+
+    // Older requests may contain empty or invalid email placeholders. They can still
+    // be fulfilled, but only a validated address is eligible for a notification.
+    const notify = SongRequestNotificationEmailSchema.safeParse(request.notifyEmail).success;
+    // Single-document atomic write: completion, linkage and outbox are inseparable.
+    // Recheck eligibility and the address read above to prevent a concurrent update
+    // from queuing a notification for a changed address. Do not copy the private email.
+    const result = await SongRequest.updateOne(
+      { ...eligible, notifyEmail: request.notifyEmail ?? null },
+      {
+        $set: {
+          status: "completed",
+          fulfilledSongMmid: songMmid,
+          updatedBy,
+          ...(notify ? { fulfillmentNotification: { status: "pending", queuedAt: new Date() } } : {}),
+        },
+        $inc: { __v: 1 },
+      },
+      { runValidators: true, upsert: false },
+    );
+    return result.modifiedCount === 1;
   }
 
   async rejectOpenBefore(cutoff: Date, updatedBy: string): Promise<number> {
