@@ -26,3 +26,14 @@ test("artist profiles support missing photos, biographies, and songs without los
   assert.match(biography, /aria-expanded={showMore}/);
   assert.match(songCard, /songPath\(songName, mmid\)/);
 });
+
+test("artist songs are searchable by song and collaborating credit, with bounded pages", async () => {
+  const { paginateArtistSongs } = await import("@/app/(pages)/[locale]/(artists)/artist/[slug]/artist-profile-content");
+  const songs = Array.from({length: 30}, (_, i) => ({ songName: "Song " + i, coArtists: i % 2 ? ["Team 143"] : ["Eternal Gosh"] }));
+  const initial = paginateArtistSongs(songs, "", "1");
+  assert.equal(initial.songs.length, 24);
+  assert.equal(initial.pages, 2);
+  assert.equal(paginateArtistSongs(songs, "", "999").songs.length, 6);
+  assert.equal(paginateArtistSongs(songs, " team 143 ", "bad").matches, 15);
+  assert.equal(paginateArtistSongs(songs, "no match", "1").songs.length, 0);
+});

@@ -9,9 +9,10 @@ interface SongCardProps {
   mmid: number;
   imageLink: string;
   locale: string;
+  coArtists?: string[];
 }
 
-const SongCard = ({songName, mmid, imageLink, locale}: SongCardProps) => {
+const SongCard = ({songName, mmid, imageLink, locale, coArtists}: SongCardProps) => {
   const names = extractSongName(songName);
   const displayName = locale === "my" ? names.mmName || names.engName : names.engName;
   const secondaryName = locale === "my" ? names.engName : names.mmName;
@@ -24,6 +25,7 @@ const SongCard = ({songName, mmid, imageLink, locale}: SongCardProps) => {
       <div className="min-w-0 flex-1">
         <h3 className="line-clamp-2 break-words font-semibold leading-relaxed text-foreground group-hover:text-accent">{displayName}</h3>
         {secondaryName && secondaryName !== displayName && <p className="mt-1 truncate text-xs text-muted">{secondaryName}</p>}
+        {coArtists?.length ? <p className="mt-1 line-clamp-2 text-xs text-muted">{locale === "my" ? "အတူ" : "With"} {coArtists.join(", ")}</p> : null}
         <span className="mt-2 block text-xs font-semibold text-accent">{locale === "my" ? "စာသားဖတ်ရန်" : "Read lyrics"} →</span>
       </div>
     </Link>
