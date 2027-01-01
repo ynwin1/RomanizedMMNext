@@ -124,3 +124,5 @@ export async function listMoodReviewQueue() {
 export async function getRelatedSongs(artists: readonly SongArtist[], currentSongId: number) {
   return findRelatedSongs(artists, currentSongId);
 }
+
+export { listSongsForArtistHealth } from "./infrastructure/song-artist-health.repository";
