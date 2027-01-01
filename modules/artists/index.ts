@@ -11,3 +11,5 @@ export * from "./application/artist.validation";
 export * from "./application/artist-write.error";
 
 export { listArtistsForHealth } from "./infrastructure/artist-health.repository";
+
+export { repairArtistSongReferences } from "./infrastructure/artist-association-repair.repository";

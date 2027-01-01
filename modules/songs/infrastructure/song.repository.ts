@@ -30,6 +30,7 @@ function toEntity(song: SongPersistenceRecord): SongEntity {
     artistName: (song.artistName ?? []).map(artist => ({
       name: artist.name,
       ...(artist.slug ? { slug: artist.slug } : {}),
+      ...(artist.artistId ? { artistId: artist.artistId } : {}),
     })),
     albumName: song.albumName,
     genre: song.genre,

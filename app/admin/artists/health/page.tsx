@@ -15,6 +15,8 @@ const labels: Record<string, string> = {
   "name-mismatch": "Credit differs from profile name",
   "invalid-credit": "Missing or malformed credit",
   "duplicate-credit": "Repeated credit on a song",
+  "identity-mismatch": "Artist ID disagrees with stored slug",
+  "missing-artist-id": "Linked slug missing permanent artist ID",
   "missing-reverse": "Missing from artist song list",
   "stale-reverse": "Artist references missing song",
   "reverse-without-link": "Artist song list has no matching linked credit",
@@ -102,7 +104,7 @@ export default async function ArtistHealthPage({ searchParams }: { searchParams:
         <h1 className="text-3xl font-bold">Artist health</h1>
         <p className="mt-2 max-w-3xl text-sm text-zinc-400">Read-only comparison of artist profiles, song credits and stored artist song lists. No records are created, merged or modified.</p>
       </div>
-      <div className="flex flex-wrap gap-2"><Link className="rounded border border-zinc-700 px-4 py-2" href="/admin/artists">Back to artists</Link><Link className="rounded bg-indigo-600 px-4 py-2" href="/admin/artists/backfill">Preview backfill</Link><Link className="rounded border border-zinc-700 px-4 py-2" href="/admin/artists/merge">Preview merge</Link></div>
+      <div className="flex flex-wrap gap-2"><Link className="rounded border border-zinc-700 px-4 py-2" href="/admin/artists">Back to artists</Link><Link className="rounded bg-indigo-600 px-4 py-2" href="/admin/artists/backfill">Preview backfill</Link><Link className="rounded border border-zinc-700 px-4 py-2" href="/admin/artists/merge">Preview merge</Link><Link className="rounded border border-zinc-700 px-4 py-2" href="/admin/artists/associations">Repair associations</Link></div>
     </div>
     <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {cards.map(([label, value]) => <div key={label} className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">

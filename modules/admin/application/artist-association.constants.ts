@@ -1,0 +1,1 @@
+export const ARTIST_ASSOCIATION_BATCH_LIMIT = 20;

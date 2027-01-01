@@ -27,7 +27,7 @@ function emptyLine(): LyricsV2Entry {
   return { kind: "line", burmese: "", romanized: "", meaning: null };
 }
 
-type EditableArtist = { name: string; slug: string };
+type EditableArtist = { name: string; slug: string; artistId?: string };
 
 function ArtistEntry({ artist, onChange, onRemove, canRemove }: {
   artist: EditableArtist;
@@ -89,7 +89,7 @@ function ArtistEntry({ artist, onChange, onRemove, canRemove }: {
       </div>}
     </div>
     <label className="text-sm">Artist slug <span className="text-zinc-400">(optional)</span>
-      <input className={inputClass} placeholder="Select an existing artist, or leave blank" value={artist.slug} onChange={event => onChange({ ...artist, slug: event.target.value })} />
+      <input className={inputClass} placeholder="Select an existing artist, or leave blank" value={artist.slug} onChange={event => onChange({ name: artist.name, slug: event.target.value, ...(event.target.value === artist.slug && artist.artistId ? { artistId: artist.artistId } : {}) })} />
     </label>
     <button type="button" disabled={!canRemove} onClick={onRemove} className="self-end rounded border border-zinc-700 p-3 disabled:opacity-40">Remove</button>
   </div>;
@@ -273,7 +273,7 @@ export default function SongForm({ song, acceptedRequests = [], initialRequestId
   const action = song ? updateSongAction.bind(null, song.mmid, song.revision) : createSongAction;
   const [state, formAction, pending] = useActionState(action, {});
   const startingRequest=acceptedRequests.find(item=>item.id===initialRequestId);
-  const [artists, setArtists] = useState(song?.artistName.length ? song.artistName.map(artist => ({ name: artist.name, slug: artist.slug ?? "" })) :
+  const [artists, setArtists] = useState(song?.artistName.length ? song.artistName.map(artist => ({ name: artist.name, slug: artist.slug ?? "", artistId: artist.artistId })) :
     [{name:startingRequest?.artist??"",slug:""}]);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(songTextFields.map(field =>
     [field, song?.[field] ?? (field==="songName"?startingRequest?.songName:

@@ -6,7 +6,8 @@ export interface ISong extends mongoose.Document {
     songName: string;
     artistName: [{
         name: string,
-        slug?: string
+        slug?: string;
+        artistId?: string;
     }]
     albumName?: string;
     genre: string;
@@ -47,6 +48,7 @@ const LyricsV2Schema = new Schema({
 const SongArtistSchema = new Schema({
     name: { type: String, required: true },
     slug: { type: String, required: false },
+    artistId: { type: String, required: false },
 }, { _id: false });
 
 const SongSchema: Schema<ISong> = new Schema({
