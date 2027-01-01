@@ -7,7 +7,7 @@ import { generateMetadata as generateSongMetadata } from "@/app/(pages)/[locale]
 import { generateMetadata as generateArtistMetadata } from "@/app/(pages)/[locale]/(artists)/artist/[slug]/page";
 import { generateMetadata as generateSongCatalogueMetadata } from "@/app/(pages)/[locale]/(songs)/song-catalogue/page";
 import { generateMetadata as generateArtistCatalogueMetadata } from "@/app/(pages)/[locale]/(artists)/artist-catalogue/page";
-import { loadArtistCatalogueSongs } from "@/app/(pages)/[locale]/(artists)/artist-catalogue/artist-catalogue.data";
+import { getCatalogue } from "@/app/(pages)/[locale]/(artists)/artist-catalogue/artist-catalogue.data";
 
 test("song page smoke: metadata renders from SongService data", async (t) => {
   t.mock.method(songService, "getSongPage", async () => ({
@@ -110,57 +110,30 @@ test("artist page smoke: metadata renders from ArtistService data", async (t) =>
 });
 
 
-test("artist catalogue batches unique song ids into one service call", async (t) => {
-  const calls: number[][] = [];
-  const songs = [{
-    id: "song-17",
-    mmid: 17,
-    songName: "Song",
-    artistName: [{ name: "Artist" }],
-    genre: "Pop",
-    about: "About",
-    whenToListen: "Anytime",
-    lyrics: "lyrics",
-    romanized: "romanized",
-    burmese: "burmese",
-    meaning: "meaning",
-  }];
-
-  t.mock.method(songService, "getSongsByMmids", async (mmids: number[]) => {
-    calls.push(mmids);
-    return songs;
+test("artist catalogue filters and paginates a single projected coverage result", async t => {
+  const repo = require("@/modules/songs/infrastructure/artist-catalogue-coverage.repository");
+  let reads = 0;
+  t.mock.method(repo, "listArtistCatalogueCoverage", async () => {
+    reads++;
+    return [
+      { name: "Artist A", slug: "a", musicGenre: [], songCount: 2, songPreview: [] },
+      { name: "Artist B", slug: "b", musicGenre: [], songCount: 0, songPreview: [] },
+    ];
   });
-
-  const result = await loadArtistCatalogueSongs([
-    { songs: [17, 22] },
-    { songs: [22, 31] },
-  ]);
-
-  assert.deepEqual(calls, [[17, 22, 31]]);
-  assert.deepEqual(result, songs);
-});
-
-test("artist catalogue skips song lookup when the page has no songs", async (t) => {
-  let calls = 0;
-
-  t.mock.method(songService, "getSongsByMmids", async () => {
-    calls += 1;
-    return [];
-  });
-
-  const result = await loadArtistCatalogueSongs([
-    { songs: [] },
-    { songs: [] },
-  ]);
-
-  assert.deepEqual(result, []);
-  assert.equal(calls, 0);
+  const result = await getCatalogue({ page: 1, limit: 10, q: "", sort: "songs", coverage: "with-songs", type: "" });
+  assert.equal(reads, 1);
+  assert.deepEqual(result.artists.map(artist => artist.slug), ["a"]);
+  assert.equal(result.totalArtists, 2);
+  assert.equal(result.artistsWithSongs, 1);
 });
 
 test("catalogue page metadata uses real pagination totals and excludes alternate sizes", async (t) => {
   const songs = Array.from({length: 15}, (_, ix) => ({mmid: ix + 1, songName: "Song " + ix, artistName: [{name: "Artist"}]}));
   t.mock.method(songService, "getCatalogueSongs", async () => songs);
-  t.mock.method(artistService, "getCatalogue", async () => ({artists: [], totalPages: 2}));
+  const coverageRepo = require("@/modules/songs/infrastructure/artist-catalogue-coverage.repository");
+  t.mock.method(coverageRepo, "listArtistCatalogueCoverage", async () => Array.from({length: 15}, (_, ix) => ({
+    name: "Artist " + ix, slug: "artist-" + ix, musicGenre: [], songCount: 0, songPreview: [],
+  })));
   for (const [fn, path] of [
     [generateSongCatalogueMetadata, "song-catalogue"],
     [generateArtistCatalogueMetadata, "artist-catalogue"],

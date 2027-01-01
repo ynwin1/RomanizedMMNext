@@ -2,18 +2,20 @@
 import {songPath} from "@/app/lib/seo-urls";
 import React, {useState} from "react";
 import Link from "next/link";
-import type {ArtistCatalogueRecord} from "@/modules/artists";
-import type {SongEntity} from "@/modules/songs";
+import type {ArtistCatalogueEntry} from "@/modules/songs";
 import {extractSongName} from "@/app/lib/utils";
 
 interface ArtistCardProps {
   locale: string;
-  artist: ArtistCatalogueRecord;
-  songs: SongEntity[];
+  artist: ArtistCatalogueEntry;
 }
 
-const ArtistCard = ({locale, artist, songs}: ArtistCardProps) => {
+const ArtistCard = ({locale, artist}: ArtistCardProps) => {
   const [expanded, setExpanded] = useState(false);
+  const songs = artist.songPreview;
+  const name = locale === "my" && artist.nameMy ? artist.nameMy : artist.name;
+  const otherName = name === artist.name ? artist.nameMy : artist.name;
+  const metadata = [artist.type, ...(artist.musicGenre ?? []).slice(0, 2)].filter(Boolean).join(" · ");
   const listId = `artist-songs-${artist.slug}`;
 
   return (
@@ -26,16 +28,17 @@ const ArtistCard = ({locale, artist, songs}: ArtistCardProps) => {
         )}
         <div className="min-w-0 flex-1">
           <h2 className="break-words text-lg font-semibold text-foreground sm:text-xl">
-            <Link href={`/${locale}/artist/${artist.slug}`} className="hover:text-accent">{artist.name}</Link>
+            <Link href={`/${locale}/artist/${artist.slug}`} className="hover:text-accent">{name}</Link>
           </h2>
-          <p className="mt-1 text-sm text-muted">{[artist.type, ...(artist.musicGenre ?? []).slice(0, 2)].filter(Boolean).join(" · ") || "Myanmar artist"}</p>
+          {otherName && otherName !== name && <p className="mt-1 text-sm text-muted">{otherName}</p>}
+          {metadata && <p className="mt-1 text-sm text-muted">{metadata}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <Link href={`/${locale}/artist/${artist.slug}`} className="font-medium text-accent underline-offset-4 hover:underline">Artist profile →</Link>
-            <button type="button" aria-expanded={expanded} aria-controls={listId}
+            <Link href={`/${locale}/artist/${artist.slug}`} className="font-medium text-accent underline-offset-4 hover:underline">{locale === "my" ? "အဆိုတော်အကြောင်း" : "Artist profile"} →</Link>
+            {artist.songCount > 0 ? <button type="button" aria-expanded={expanded} aria-controls={listId}
               onClick={() => setExpanded(value => !value)}
               className="min-h-11 font-medium text-foreground underline-offset-4 hover:text-accent hover:underline">
-              {expanded ? "Hide songs ↑" : `Songs (${songs.length}) ↓`}
-            </button>
+              {expanded ? (locale === "my" ? "ဖျောက်ရန်" : "Hide songs") : `${artist.songCount} ${locale === "my" ? "သီချင်း" : artist.songCount === 1 ? "song" : "songs"} ↓`}
+            </button> : <span className="text-muted">{locale === "my" ? "သီချင်းမရှိသေးပါ" : "No songs linked yet"}</span>}
           </div>
         </div>
       </div>
@@ -51,6 +54,7 @@ const ArtistCard = ({locale, artist, songs}: ArtistCardProps) => {
               })}
             </ul>
           ) : <p className="py-3 text-sm text-muted">No songs available yet.</p>}
+          {artist.songCount > songs.length && <Link href={`/${locale}/artist/${artist.slug}#artist-songs-title`} className="mt-2 block text-sm font-medium text-accent hover:underline">{locale === "my" ? "သီချင်းအားလုံး" : "View all songs"} →</Link>}
         </div>
       )}
     </article>

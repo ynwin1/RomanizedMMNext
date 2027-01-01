@@ -21,13 +21,16 @@ test("artist discovery is accessible and does not require profile biographies", 
 
 test("artist catalogue searches all records, preserves pagination, and has an empty state", () => {
   const page = readFileSync("app/(pages)/[locale]/(artists)/artist-catalogue/page.tsx", "utf8");
-  const repository = readFileSync("modules/artists/infrastructure/artist.repository.ts", "utf8");
+  const repository = readFileSync("modules/songs/infrastructure/artist-catalogue-coverage.repository.ts", "utf8");
   const search = readFileSync("app/components/catalogue/CatalogueSearch.tsx", "utf8");
   assert.match(page, /mode="artists"/);
   assert.match(page, /grid-cols-1 gap-4 lg:grid-cols-2/);
   assert.match(page, /No artists found/);
-  assert.match(page, /getCatalogue\([\s\S]*?query,/);
-  assert.match(repository, /Artist\.find\(filter\)/);
-  assert.match(repository, /Artist\.countDocuments\(filter\)/);
+  assert.match(page, /getCatalogue\(options\)/);
+  assert.match(page, /name="coverage"/);
+  assert.match(page, /name="sort"/);
+  assert.match(repository, /listArtistCatalogueProfiles\(\)/);
+  assert.match(repository, /select\("mmid songName artistName -_id"\)/);
+  assert.match(repository, /buildArtistCatalogueCoverage/);
   assert.match(search, /params\.set\("page", "1"\)/);
 });
