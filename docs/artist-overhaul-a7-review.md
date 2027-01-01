@@ -1,0 +1,5 @@
+# A7 — Research moderation and provenance
+
+Admin → Artists → Research queue. Select pending, accepted or rejected, filter by exact artist slug, and open a field to compare with the current profile. Sources, notes, submitter and review history remain private. The review confirmation applies to the full proposed field (lists are replaced, not merged). Changes since capture are flagged; acceptance requires the exact current revision displayed at review time, an active matching artist, pending candidate, and revalidated allowed field/source. Accepting updates one field and records its previous value, reviewer and time in a single Mongo catalogue transaction. Rejection changes the candidate status only, including for archived artists. Reopen the page after a stale or uncertain outcome.
+
+No suggestions are automatically published. Admin edits can still change content directly; the queue's provenance describes reviewed suggestions, not a complete historical audit of all manual edits. Transactions require a compatible Mongo replica set/Atlas; no nontransactional fallback or production writes were attempted.

@@ -28,9 +28,9 @@ export default async function ArtistResearchPage({ params }: { params: Promise<{
       {!!missing.length && <p className="mt-2 text-sm text-zinc-400">Missing: {missing.join(" · ")}</p>}</div>
     <ResearchForms slug={slug} spotify={artist.socials?.spotify} />
     <section className="rounded-xl border border-zinc-800 p-5">
-      <h2 className="text-xl font-semibold">Recent captured fields</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold">Recent captured fields</h2><Link className="underline text-sm" href={`/admin/artists/research?slug=${encodeURIComponent(slug)}`}>Review queue</Link></div>
       {candidates.length ? <ul className="mt-3 divide-y divide-zinc-800">{candidates.map(candidate =>
-        <li key={candidate.id} className="py-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium">{candidate.field}</span><span className="text-zinc-400">{candidate.source.kind} · {candidate.status}</span></div>
+        <li key={candidate.id} className="py-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><Link href={`/admin/artists/research/${candidate.id}`} className="font-medium underline">{candidate.field}</Link><span className="text-zinc-400">{candidate.source.kind} · {candidate.status}</span></div>
           <p className="mt-1 break-words text-zinc-300">{JSON.stringify(candidate.value).slice(0, 200)}</p></li>)}</ul>
       : <p className="mt-2 text-sm text-zinc-400">No research captured for this artist yet.</p>}
     </section>

@@ -2,7 +2,7 @@ import connectDB from "@/infrastructure/database/mongodb";
 import ArtistResearchModel, { type ArtistResearchDocument } from "./artist-research.model";
 import type { ArtistResearchRecord, ResearchCandidate } from "../application/artist-research.service";
 
-function toRecord(row: ArtistResearchDocument & { _id: unknown }): ArtistResearchRecord {
+export function toRecord(row: ArtistResearchDocument & { _id: unknown }): ArtistResearchRecord {
   const { artistId, artistSlug, artistName, baseRevision, field, value, source, status, createdBy, createdAt,
     reviewedBy, reviewedAt, reviewNote, previousValue } = row;
   return { id: String(row._id), artistId, artistSlug, artistName, baseRevision, field, value, source, status,
