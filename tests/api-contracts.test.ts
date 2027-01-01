@@ -15,6 +15,7 @@ import { GET as artistGET } from "@/app/api/artist/[slug]/route";
 import { POST as requestPOST } from "@/app/api/song-request/route";
 import { POST as trackCountryPOST } from "@/app/api/track-country/route";
 import { POST as artistPOST } from "@/app/api/artist/route";
+const artistAuth = require("@/infrastructure/auth/clerk-auth") as typeof import("@/infrastructure/auth/clerk-auth");
 
 test("search API returns 400 when query is missing", async () => {
   const response = await searchGET(new Request("https://example.com/api/song/search"));
@@ -508,7 +509,8 @@ test("track-country API rejects malformed JSON as a client error", async () => {
 });
 
 
-test("artist creation API rejects malformed JSON as a client error", async () => {
+test("artist creation API rejects malformed JSON as a client error", async (t) => {
+  t.mock.method(artistAuth, "getCurrentPrincipal", async () => ({userId: "admin-1", role: "admin"}));
   const response = await artistPOST(new Request("https://example.com/api/artist", {
     method: "POST",
     body: "{",
@@ -520,7 +522,8 @@ test("artist creation API rejects malformed JSON as a client error", async () =>
 });
 
 
-test("artist creation API rejects invalid payloads before persistence", async () => {
+test("artist creation API rejects invalid payloads before persistence", async (t) => {
+  t.mock.method(artistAuth, "getCurrentPrincipal", async () => ({userId: "admin-1", role: "admin"}));
   const response = await artistPOST(new Request("https://example.com/api/artist", {
     method: "POST",
     body: JSON.stringify({
@@ -528,7 +531,7 @@ test("artist creation API rejects invalid payloads before persistence", async ()
       slug: "Invalid Slug",
       imageLink: "javascript:alert(1)",
       type: "",
-      musicGenre: [],
+      musicGenre: [""],
       songs: [-1],
     }),
     headers: { "Content-Type": "application/json" },
@@ -542,4 +545,28 @@ test("artist creation API rejects invalid payloads before persistence", async ()
   assert.ok(body.fields.type);
   assert.ok(body.fields.musicGenre);
   assert.ok(body.fields.songs);
+});
+
+
+test("legacy artist creation API requires an admin before parsing or saving", async t => {
+  let writes = 0;
+  t.mock.method(artistService, "createArtist", async () => { writes++; throw new Error("unexpected write"); });
+  const unauthenticated = t.mock.method(artistAuth, "getCurrentPrincipal", async () => null);
+  const request = () => new Request("https://example.com/api/artist", { method: "POST", body: "{" });
+  assert.equal((await artistPOST(request())).status, 401);
+  unauthenticated.mock.restore();
+  t.mock.method(artistAuth, "getCurrentPrincipal", async () => ({userId: "user-1", role: null}));
+  assert.equal((await artistPOST(request())).status, 403);
+  assert.equal(writes, 0);
+});
+
+test("legacy artist creation API records the authenticated admin actor", async t => {
+  t.mock.method(artistAuth, "getCurrentPrincipal", async () => ({userId: "admin-1", role: "admin"}));
+  t.mock.method(artistService, "createArtist", async (input: unknown, actor?: string) => {
+    assert.deepEqual(input, {name: "Artist", slug: "artist"});
+    assert.equal(actor, "admin-1");
+    return {id: "artist-id", name: "Artist", slug: "artist", songs: [], musicGenre: [], likes: 0};
+  });
+  const response = await artistPOST(new Request("https://example.com/api/artist", {method: "POST", body: JSON.stringify({name: "Artist", slug: "artist"})}));
+  assert.equal(response.status, 201);
 });

@@ -1,7 +1,11 @@
+import { artistIdentityNames, normalizeArtistName } from "../../artists/domain/artist-name";
+
 /** Read model for legacy catalogue integrity. No writes or automatic identity resolution. */
 export interface AuditArtist {
   id: string;
   name?: unknown;
+  nameMy?: unknown;
+  aliases?: unknown;
   slug?: unknown;
   imageLink?: unknown;
   biography?: unknown;
@@ -35,9 +39,7 @@ const isWebUrl = (value: unknown) => {
 };
 
 /** Conservative comparison; preserve punctuation and Burmese spelling. Name equality is not identity. */
-export function normalizeAuditName(value: unknown): string {
-  return text(value).normalize("NFC").replace(/\s+/gu, " ").toLowerCase();
-}
+export const normalizeAuditName = normalizeArtistName;
 
 function append<K, V>(map: Map<K, V[]>, key: K, value: V) {
   const values = map.get(key);
@@ -50,9 +52,8 @@ export function buildArtistHealth(artists: readonly AuditArtist[], songs: readon
   const byName = new Map<string, AuditArtist[]>();
   for (const artist of artists) {
     const slug = slugOf(artist.slug);
-    const name = normalizeAuditName(artist.name);
     if (slug) append(bySlug, slug, artist);
-    if (name) append(byName, name, artist);
+    for (const name of artistIdentityNames(artist)) append(byName, name, artist);
   }
 
   const creditIssues: Array<{ kind: CreditIssueKind; name: string; slug: string; song: SongRef; candidates: string[] }> = [];
@@ -95,7 +96,7 @@ export function buildArtistHealth(artists: readonly AuditArtist[], songs: readon
         const artist = slugMatches[0];
         linkedCredits++;
         confirmedArtists.add(artist.id);
-        if (normalizeAuditName(artist.name) !== normalized) issue("name-mismatch", name, slug, [artist]);
+        if (!artistIdentityNames(artist).includes(normalized)) issue("name-mismatch", name, slug, [artist]);
         if (seenProfiles.has(artist.id)) issue("duplicate-credit", name, slug, [artist]);
         seenProfiles.add(artist.id);
         if (mmid !== null) {

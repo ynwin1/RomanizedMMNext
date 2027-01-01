@@ -16,6 +16,8 @@ function toEntity(artist: ArtistPersistenceRecord): ArtistEntity {
     id: artist._id == null ? "" : String(artist._id),
     name: artist.name,
     slug: artist.slug,
+    nameMy: artist.nameMy,
+    aliases: artist.aliases,
     imageLink: artist.imageLink,
     bannerLink: artist.bannerLink,
     biography: artist.biography,
@@ -58,7 +60,7 @@ export class MongoArtistRepository implements IArtistRepository {
 
   async update(slug: string, revision: number, input: ArtistContentInput, updatedBy?: string): Promise<ArtistEntity | null> {
     await connectDB();
-    const optionalFields = ["bannerLink", "biography", "biographyMy", "unknownFact", "members", "origin", "labels", "socials"] as const;
+    const optionalFields = ["nameMy", "aliases", "imageLink", "type", "bannerLink", "biography", "biographyMy", "unknownFact", "members", "origin", "labels", "socials"] as const;
     const unset: Record<string, 1> = {};
     const set: Record<string, unknown> = {};
 
@@ -83,7 +85,8 @@ export class MongoArtistRepository implements IArtistRepository {
 
   async listAdmin(query: AdminListQuery): Promise<AdminPage<AdminArtistRecord>> {
     await connectDB();
-    const filter = query.q ? { $or: [{ name: literalSearch(query.q) }, { slug: literalSearch(query.q) }] } : {};
+    const pattern = query.q ? literalSearch(query.q) : null;
+    const filter = pattern ? { $or: [{ name: pattern }, { slug: pattern }, { nameMy: pattern }, { aliases: pattern }] } : {};
     const [rows, total] = await Promise.all([
       Artist.find(filter).sort({ name: 1, _id: 1 }).skip((query.page - 1) * query.limit)
         .limit(query.limit).select("name slug type musicGenre songs -_id").lean(),
@@ -135,13 +138,13 @@ export class MongoArtistRepository implements IArtistRepository {
   async listCatalogue(page: number, limit: number, query = ""): Promise<ArtistCataloguePage> {
     await connectDB();
     const namePattern = artistCatalogueNamePattern(query);
-    const filter = namePattern ? {name: namePattern} : {};
+    const filter = namePattern ? {$or: [{name: namePattern}, {nameMy: namePattern}, {aliases: namePattern}, {slug: namePattern}]} : {};
     const [artists, totalArtistCount] = await Promise.all([
       Artist.find(filter)
         .sort({ name: 1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .select("name slug imageLink musicGenre type songs biography -_id")
+        .select("name nameMy aliases slug imageLink musicGenre type songs biography -_id")
         .lean(),
       Artist.countDocuments(filter),
     ]);

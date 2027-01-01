@@ -30,20 +30,27 @@ export default function ArtistForm({ artist }: { artist?: ArtistEditRecord }) {
             <label className="block">Slug <span className="text-zinc-400">(required, immutable)</span>
               <input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className={inputClass} aria-invalid={!!state.errors?.slug} />{errors("slug")}
             </label>}
-          <label className="block">Type <span className="text-zinc-400">(required)</span>
-            <input name="type" defaultValue={artist?.type ?? ""} required className={inputClass} aria-invalid={!!state.errors?.type} />{errors("type")}
+          <label className="block">Burmese name
+            <input name="nameMy" defaultValue={artist?.nameMy ?? ""} className={inputClass} aria-invalid={!!state.errors?.nameMy} />{errors("nameMy")}
           </label>
-          <label className="block">Image URL <span className="text-zinc-400">(required)</span>
-            <input name="imageLink" type="url" defaultValue={artist?.imageLink ?? ""} required className={inputClass} aria-invalid={!!state.errors?.imageLink} />{errors("imageLink")}
+          <label className="block">Type
+            <input name="type" defaultValue={artist?.type ?? ""} className={inputClass} aria-invalid={!!state.errors?.type} />{errors("type")}
+          </label>
+          <label className="block">Image URL
+            <input name="imageLink" type="url" defaultValue={artist?.imageLink ?? ""} className={inputClass} aria-invalid={!!state.errors?.imageLink} />{errors("imageLink")}
           </label>
           <label className="block md:col-span-2">Banner URL
             <input name="bannerLink" type="url" defaultValue={artist?.bannerLink ?? ""} className={inputClass} aria-invalid={!!state.errors?.bannerLink} />{errors("bannerLink")}
           </label>
         </div>
 
+        <p className="text-sm text-zinc-400">Name and permanent slug are enough for a basic profile. Leave unknown details blank.</p>
+        <label className="block">Alternate names <span className="text-zinc-400">(one per line, only confirmed spellings)</span>
+          <textarea name="aliases" rows={3} defaultValue={lines(artist?.aliases)} className={inputClass} aria-invalid={!!state.errors?.aliases} />{errors("aliases")}
+        </label>
         <div className="grid gap-5 md:grid-cols-2">
-          <label className="block">Genres <span className="text-zinc-400">(one per line, at least one)</span>
-            <textarea name="musicGenre" rows={5} defaultValue={lines(artist?.musicGenre)} required className={inputClass} aria-invalid={!!state.errors?.musicGenre} />{errors("musicGenre")}
+          <label className="block">Genres <span className="text-zinc-400">(one per line)</span>
+            <textarea name="musicGenre" rows={5} defaultValue={lines(artist?.musicGenre)} className={inputClass} aria-invalid={!!state.errors?.musicGenre} />{errors("musicGenre")}
           </label>
           <label className="block">Song IDs <span className="text-zinc-400">(one per line)</span>
             <textarea name="songs" rows={5} defaultValue={lines(artist?.songs)} className={inputClass} aria-invalid={!!state.errors?.songs} />{errors("songs")}

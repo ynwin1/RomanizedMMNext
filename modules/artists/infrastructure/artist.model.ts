@@ -1,15 +1,16 @@
 import mongoose, { Schema, Model, models } from "mongoose";
-import { ArtistType } from "../domain/artist.types";
 
 export interface IArtist extends mongoose.Document {
     name: string;
     slug: string;
-    imageLink: string;
+    nameMy?: string;
+    aliases?: string[];
+    imageLink?: string;
     bannerLink?: string;
     biography?: string;
     biographyMy?: string;
     unknownFact?: string;
-    type: ArtistType;
+    type?: string;
     members?: [{
         name: string;
         imageLink?: string;
@@ -35,12 +36,14 @@ export interface IArtist extends mongoose.Document {
 const ArtistSchema: Schema<IArtist> = new Schema({
     name: { type: String, required: true },
     slug: { type: String, required: true, unique: true },
-    imageLink: { type: String, required: true },
+    nameMy: { type: String },
+    aliases: { type: [String], default: undefined },
+    imageLink: { type: String },
     bannerLink: { type: String },
     biography: { type: String, required: false },
     biographyMy: { type: String },
     unknownFact: { type: String },
-    type: { type: String, required: true },
+    type: { type: String },
     members: { type: [
         {
         name: { type: String, required: true },
