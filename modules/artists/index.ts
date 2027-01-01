@@ -49,3 +49,7 @@ import { commitResearchReview } from "./infrastructure/artist-research-review.re
 export const artistResearchReviewService = new ArtistResearchReviewService(commitResearchReview);
 export { listResearchQueue, getResearchCandidate } from "./infrastructure/artist-research-review.repository";
 export * from "./application/artist-research-review";
+export * from "./application/artist-intake";
+export { researchFormValues, researchSourceFromForm } from "./application/artist-research-form";
+export { createArtistInvitation, listArtistInvitations, listDueArtistInvitations, updateArtistInvitation,
+  readArtistInvitation, submitArtistInvitation } from "./infrastructure/artist-intake.repository";
