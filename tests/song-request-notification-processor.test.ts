@@ -12,7 +12,7 @@ const song = { mmid: 17, songName: "Song", artistName: [{ name: "Artist" }] };
 const providerMessageId = "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794";
 
 class Store implements SongRequestNotificationRepository {
-  notification: SongRequestFulfillmentNotification = { status: "pending", queuedAt: epoch };
+  notification: SongRequestFulfillmentNotification = { status: "pending", queuedAt: epoch, eventDelivery: true };
   email = "listener@example.com";
   mmid = 17;
   completed = true;
@@ -31,6 +31,11 @@ class Store implements SongRequestNotificationRepository {
     this.notification = { ...n, status: "sending", leaseToken: token, leaseExpiresAt: expires, attempts: (n.attempts ?? 0) + 1 };
     this.events.push("claim");
     return { id, notifyEmail: this.email, fulfilledSongMmid: this.mmid, notification: { ...this.notification }, leaseToken: token };
+  }
+  async claimRequest(requestId: string, now: Date, token: string, expires: Date) {
+    if (requestId !== id || this.notification.eventDelivery !== true || this.notification.status !== "pending" || this.notification.attempts !== undefined ||
+      this.notification.deliveryGeneration !== undefined || this.notification.mayHaveSent !== undefined) return null;
+    return this.claimNext(now, new Date(0), token, expires);
   }
   async beginAttempt(claim: NotificationClaim, attempt: NotificationAttempt) {
     if (this.beginMiss || this.notification.leaseToken !== claim.leaseToken || !this.completed || this.email !== claim.notifyEmail || this.mmid !== claim.fulfilledSongMmid || this.notification.leaseExpiresAt! <= attempt.at) return false;
@@ -274,4 +279,57 @@ test("manual requeue preserves original send key and fingerprint; changed provid
       assert.equal(f.store.notification.failureKind, "payload_changed");
     } else assert.deepEqual(f.inputs[0], f.inputs[1]);
   }
+});
+
+test("publication event claims only the target, sends immediately and cannot send again", async () => {
+  const f = fixture();
+  assert.equal(await f.processor().runRequest("other"), "not_eligible");
+  f.store.notification.eventDelivery = undefined;
+  assert.equal(await f.processor().runRequest(id), "not_eligible");
+  f.store.notification.eventDelivery = true;
+  assert.equal(f.inputs.length, 0);
+  const [a,b] = await Promise.all([f.processor().runRequest(id), f.processor().runRequest(id)]);
+  assert.deepEqual([a,b].sort(), ["not_eligible","sent"]);
+  assert.equal(f.inputs.length, 1);
+  assert.equal(await f.processor().runRequest(id), "not_eligible");
+});
+
+test("event-driven attempts record definitive failures immediately; ambiguous failures have no resend", async () => {
+  for (const kind of ["configuration", "quota_exceeded", "rate_limited", "rejected", "ambiguous", "idempotency_conflict"] as const) {
+    const f = fixture();
+    f.setResult(async () => { throw new EmailSendError(kind); });
+    const expected = kind === "ambiguous" || kind === "idempotency_conflict" ? "uncertain" : "failed";
+    assert.equal(await f.processor().runRequest(id), expected);
+    assert.equal(f.store.notification.status, expected);
+    assert.equal(f.store.notification.nextAttemptAt, undefined);
+    assert.equal(f.inputs.length, 1);
+    assert.equal(await f.processor().runRequest(id), "not_eligible");
+  }
+});
+
+test("an explicit new manual generation can deliver a known rejection after the original key window", async () => {
+  const f = fixture();
+  f.setResult(async () => { throw new EmailSendError("configuration"); });
+  assert.equal(await f.processor().runRequest(id), "failed");
+  f.advance(NOTIFICATION_RETRY_WINDOW_MS + 1);
+  f.rotateProvider();
+  // Mirrors the atomic manual claim: prior confirmed rejection, new generation,
+  // fresh fingerprint, original queuedAt retained and lifetime attempts incremented.
+  const when = new Date(epoch.getTime() + NOTIFICATION_RETRY_WINDOW_MS + 1);
+  f.store.notification = { status: "sending", queuedAt: epoch, attempts: 2,
+    deliveryGeneration: 1, mayHaveSent: false, manualRetryAt: when, manualRetryBy: "admin",
+    leaseToken: "manual", leaseExpiresAt: new Date(when.getTime() + NOTIFICATION_LEASE_MS) };
+  f.setResult(async () => ({ providerMessageId }));
+  assert.equal(await f.processor().runClaim({ id, notifyEmail: f.store.email, fulfilledSongMmid: 17,
+    notification: { ...f.store.notification }, leaseToken: "manual" }), "sent");
+  assert.equal(f.inputs[1].idempotencyKey, f.inputs[0].idempotencyKey + "/manual-1");
+  assert.equal(f.store.notification.attempts, 2);
+});
+
+test("direct send during provider pause records failure without contacting provider", async () => {
+  const f = fixture();
+  f.store.notification.providerPauseUntil = new Date(epoch.getTime() + 60_000);
+  assert.equal(await f.processor().runRequest(id), "failed");
+  assert.equal(f.store.notification.failureKind, "provider_paused");
+  assert.equal(f.inputs.length, 0);
 });

@@ -15,7 +15,7 @@ const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
 const MAX_BATCH_SIZE = 10;
 
 type NotificationSong = Pick<SongEntity, "songName" | "artistName" | "mmid">;
-type BatchOutcome = NotificationResolution["status"] | "lost_claim";
+export type NotificationOutcome = NotificationResolution["status"] | "lost_claim";
 export interface NotificationBatchResult {
   claimed: number;
   sent: number;
@@ -88,7 +88,27 @@ export class SongRequestNotificationProcessor {
     return result;
   }
 
-  private async process(claim: NotificationClaim): Promise<{ outcome: BatchOutcome; pause: boolean }> {
+  /** The event path never sweeps other requests or schedules automatic retry work. */
+  async runRequest(id: string): Promise<NotificationOutcome | "not_eligible"> {
+    const now = this.now();
+    const claim = await this.dependencies.store.claimRequest(id, now, this.token(), new Date(now.getTime() + NOTIFICATION_LEASE_MS));
+    return claim ? this.runClaim(claim) : "not_eligible";
+  }
+
+  /** The initial or explicitly claimed manual send makes exactly one provider attempt. */
+  async runClaim(claim: NotificationClaim): Promise<NotificationOutcome> {
+    const pause = await this.dependencies.store.getProviderPauseUntil(this.now());
+    if (pause) {
+      return await this.dependencies.store.resolve(claim, {
+        status: claim.notification.mayHaveSent ? "uncertain" : "failed",
+        at: this.now(), failureKind: "provider_paused",
+        mayHaveSent: claim.notification.mayHaveSent === true, providerPauseUntil: pause,
+      }) ? (claim.notification.mayHaveSent ? "uncertain" : "failed") : "lost_claim";
+    }
+    return (await this.process(claim, true)).outcome;
+  }
+
+  private async process(claim: NotificationClaim, direct = false): Promise<{ outcome: NotificationOutcome; pause: boolean }> {
     const current = claim.notification;
     // One explicitly audited requeue may add at most one claim to the lifetime budget.
     const maxAttempts = NOTIFICATION_MAX_ATTEMPTS + (current.manualRetryAt && current.manualRetryBy ? 1 : 0);
@@ -108,14 +128,14 @@ export class SongRequestNotificationProcessor {
       const now = this.now();
       const attempts = current.attempts ?? 1;
       const nextAttemptAt = new Date(Math.max(now.getTime() + (BACKOFF_MS[Math.min(attempts - 1, BACKOFF_MS.length - 1)] ?? BACKOFF_MS[0]), pause?.getTime() ?? 0));
-      if (attempts >= maxAttempts) return terminal(kind, mayHaveSent, false, pause);
+      if (direct || attempts >= maxAttempts) return terminal(kind, mayHaveSent, false, pause);
       if (firstAttemptAt && nextAttemptAt.getTime() >= firstAttemptAt.getTime() + NOTIFICATION_RETRY_WINDOW_MS) {
         return terminal("retry_window_expired", mayHaveSent, false, pause);
       }
       return finish({ status: "retry_wait", at: now, nextAttemptAt, failureKind: kind, mayHaveSent, providerPauseUntil: pause });
     };
 
-    if ((current.attempts ?? 1) > maxAttempts) return terminal("attempts_exhausted", priorUncertainty);
+    if (!direct && (current.attempts ?? 1) > maxAttempts) return terminal("attempts_exhausted", priorUncertainty);
     if (expired(this.now())) return terminal("retry_window_expired", priorUncertainty);
     // Inconsistent attempt metadata must fail closed; don't risk a fresh delivery.
     if (Boolean(first) !== Boolean(current.payloadFingerprint) || (priorUncertainty && !first)) {
@@ -141,8 +161,10 @@ export class SongRequestNotificationProcessor {
       input = {
         ...renderSongRequestFulfilledEmail(song),
         to: email.data,
-        // Stable for this request across every retry and process restart.
-        idempotencyKey: "song-request-fulfilled/" + claim.id,
+        // Stable for this delivery generation across crashes; only a confirmed
+        // non-acceptance allows a new generation through the authorized manual claim.
+        idempotencyKey: "song-request-fulfilled/" + claim.id +
+          (current.deliveryGeneration ? "/manual-" + current.deliveryGeneration : ""),
       };
     } catch {
       return terminal("source_unavailable", priorUncertainty, true);
@@ -175,7 +197,9 @@ export class SongRequestNotificationProcessor {
       // The transport exposes known rejections vs uncertain network/acknowledgement outcomes.
       const kind = error instanceof EmailSendError ? error.kind : "ambiguous";
       const mayHaveSent = priorUncertainty || kind === "ambiguous" || kind === "idempotency_conflict";
-      const pause = providerPause(kind, error instanceof EmailSendError ? error.retryAfterMs : undefined, this.now());
+      // Configuration can be corrected immediately by the administrator. Rate/quota
+      // pauses still protect the provider from repeated clicks and publication events.
+      const pause = direct && kind === "configuration" ? undefined : providerPause(kind, error instanceof EmailSendError ? error.retryAfterMs : undefined, this.now());
       if (kind === "rate_limited" || kind === "quota_exceeded" || kind === "configuration" || kind === "ambiguous") {
         return retry(kind, mayHaveSent, firstAttemptAt, pause);
       }

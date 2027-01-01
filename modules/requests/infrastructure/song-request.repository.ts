@@ -65,7 +65,7 @@ export class MongoSongRequestRepository implements ISongRequestRepository {
           status: "completed",
           fulfilledSongMmid: songMmid,
           updatedBy,
-          ...(notify ? { fulfillmentNotification: { status: "pending", queuedAt: new Date() } } : {}),
+          ...(notify ? { fulfillmentNotification: { status: "pending", queuedAt: new Date(), eventDelivery: true } } : {}),
         },
         $inc: { __v: 1 },
       },

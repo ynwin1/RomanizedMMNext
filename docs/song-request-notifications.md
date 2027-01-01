@@ -1,5 +1,7 @@
 # Song request notifications
 
+**Current deployment design: Phase 5 uses the existing web service.** The scheduled-worker and requeue behavior originally proposed in Phases 3–4 below is retained as implementation history; Phase 5 supersedes it. The standalone batch command has been retired. No scheduled service is needed.
+
 ## Phase 1 — Durable fulfillment outbox
 
 - Direct song creation and ingestion publishing both call `SongRequestService.fulfillWithSong` only after a canonical Song exists.
@@ -57,28 +59,9 @@ States: `pending → sending → sent | retry_wait | failed | uncertain | skippe
 - Request status/link edits and outbox updates do not overwrite one another's revision metadata. No public API or admin button can initiate sending yet. Worker logs only summary counts, not addresses, keys or provider error messages.
 - No provider account, live email, production service, cron schedule, DB migration or external infrastructure is created by this PR. Mongoose declares an outbox-only queue index and sparse cooldown index.
 
-### Scheduled runner
+### Historical scheduled runner (retired in Phase 5)
 
-A dedicated worker build (no Next server startup, no test compilation on each tick) and bounded one-shot command:
-
-```bash
-npm run notifications:build
-npm run notifications:process
-```
-
-Without an exact `SONG_REQUEST_EMAIL_ENABLED=true` the runner returns `{"enabled":false}` without connecting to the database or Resend, even if credentials are present. Under authorized production activation, configure:
-
-| Variable | Purpose |
-| --- | --- |
-| `SONG_REQUEST_EMAIL_ENABLED` | Explicit enable flag; leave absent or false until Phase 5 |
-| `SONG_REQUEST_EMAIL_START_AT` | Explicit UTC ISO timestamp cutoff; only notifications queued at/after this time qualify |
-| `MONGODB_URI` | Existing MongoDB connection |
-| `RESEND_API_KEY` | Sending-only Resend key |
-| `RESEND_FROM_EMAIL` | Verified RomanizedMM sender (root domain or subdomain); never defaults to Resend test sender |
-
-Activation cutoff prevents accidental backlog sends; choose it deliberately in Phase 5. No historically completed requests without outbox records are backfilled. Preview/test email remains separate and never uses this queue.
-
-Recommended deployment in Phase 5: schedule a single Render cron service approximately every five minutes, with build command `npm ci && npm run notifications:build`, run command `npm run notifications:process`; verify the sender/domain and opt-in cutoff before enabling. No cron is provisioned now, and the existing site remains unchanged until rollout.
+The original scheduled-runner CLI and timestamp cutoff are no longer needed or exposed. The batch processor's internal safety tests remain.
 
 ## Phase 4 — Admin monitoring and guarded requeue
 
@@ -90,6 +73,27 @@ Open **Admin → Requests → Request email history** at `/admin/requests/notifi
 - Sent, uncertain, skipped, active, expired-window, payload-changed, and previously manually requeued notifications cannot be manually retried. Check the provider dashboard for uncertain outcomes; do not create a replacement or clear the fingerprint. If the original configuration or content has changed, the worker may reject the retry rather than issue a different email.
 - Requeuing does not activate the worker or make pre-cutoff notifications eligible. No manual send button, historical backfill, provider credential, schedule or live email is introduced.
 
-## Remaining phase
+## Phase 5 — Event-driven delivery (no additional Render service)
 
-5. Verified domain, test delivery and explicitly authorized production activation. No historical backfill.
+- The shared fulfillment service calls the targeted notification processor only after a new atomic request completion, in both direct song creation and ingestion publishing. Duplicate fulfillment or historical requests are not sent. The existing web service attempts the single email before returning; provider HTTP is limited to ten seconds. Notification exceptions do not fail or undo publication. Requests without a valid notify address have no outbox to claim.
+- The processor attempts only the exact request (never scans/sends a historical backlog). An atomic lease and pre-send journal remain in force. A known failure is recorded as `failed` immediately; an ambiguous or conflicting provider result is `uncertain`. Rate/quota cooldowns remain respected. No timer, cron, or automatic retry is configured.
+- In **Admin → Requests → Request email history**, click **Retry email** on a confirmed failed email, or open its detail for the failure reason and preview. The click synchronously claims and attempts that notification; it does not just queue a future job. Eligible unstarted pending records and expired claims without a possible previous send can also be attempted from the detail page.
+- Retrying an explicitly confirmed non-acceptance can start a new delivery generation (new idempotency key, fresh fingerprint and retry window). This allows a corrected API key, template or retry days later. The original queuedAt, lifetime attempt count and bounded history are preserved. Atomic snapshot comparison, an admin actor, UI freshness token, and lease exclude stale or competing clicks; different generations cannot overlap. An uncertain or already accepted email has no resend button; expired leases with a prior possible acceptance require provider reconciliation. No fresh key is ever created after an ambiguous result. “Sent” means provider accepted, not inbox delivery.
+- The standalone batch CLI from Phase 3 is retired. Only newly fulfilled requests receive the event-delivery marker, so historical pending records cannot be sent accidentally. Confirmed historical failures remain eligible for safe manual retries. Enabling the web service is sufficient; no cutoff variable or cron schedule is required.
+
+### Production activation
+
+1. Verify a sending subdomain in Resend, e.g. `updates.romanizedmm.com`, with the provider's DNS records. Make a sending-only API key restricted to that domain, and test explicitly to your own address using the Phase 2 test command. Do not add credentials to Git or chat.
+2. Set these server-side variables on the **existing RomanizedMM web service**, preserving all other variables:
+
+| Key | Value |
+| --- | --- |
+| `RESEND_API_KEY` | Sending-only secret key |
+| `RESEND_FROM_EMAIL` | Verified bare email, e.g. `notifications@updates.romanizedmm.com` |
+| `SONG_REQUEST_EMAIL_ENABLED` | `false` initially; switch to exactly `true` only after test and approval |
+| `MONGODB_URI` | Existing website environment variable, unchanged |
+
+3. Deploy the merged code on the existing web service. Check the authenticated notification history and confirm a test email arrives before enabling. No activation timestamp is needed; remove the obsolete `SONG_REQUEST_EMAIL_START_AT` environment variable if present. Historical pending requests are not backfilled. Save and deploy the enabled configuration, verify the next intentionally fulfilled request in admin and Resend.
+4. To pause sending, set the flag to false and deploy; in-flight calls may finish. Existing delivery metadata is preserved. No new paid infrastructure is required.
+
+An interrupted send can remain pending or processing until its lease expires. Inspect the history and retry a safe record explicitly, or reconcile an uncertain one in Resend. There is no guarantee of automatic retry if the server is interrupted or a provider rejects delivery.

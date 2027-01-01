@@ -2,7 +2,7 @@ import type { FulfillmentNotificationStatus, NotificationFailureKind } from "@/m
 
 const labels: Record<FulfillmentNotificationStatus, string> = {
   pending: "Queued", sending: "Processing", retry_wait: "Waiting to retry",
-  sent: "Accepted by provider", failed: "Failed", uncertain: "Uncertain — review required", skipped: "Skipped",
+  sent: "Sent (provider accepted)", failed: "Failed", uncertain: "Uncertain — review required", skipped: "Skipped",
 };
 export function notificationStatusLabel(status: FulfillmentNotificationStatus) { return labels[status]; }
 
@@ -19,5 +19,6 @@ const failureLabels: Record<NotificationFailureKind, string> = {
   payload_changed: "Email content or sender configuration changed",
   retry_window_expired: "Safe retry window expired",
   attempts_exhausted: "Processing attempt limit reached",
+  provider_paused: "Provider temporarily paused (rate limit or quota)",
 };
 export function notificationFailureLabel(kind: NotificationFailureKind) { return failureLabels[kind]; }

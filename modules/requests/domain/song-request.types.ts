@@ -8,7 +8,7 @@ export type StoredSongRequestStatus = SongRequestStatus | "added";
 export const FULFILLMENT_NOTIFICATION_STATUSES = ["pending", "sending", "retry_wait", "sent", "failed", "uncertain", "skipped"] as const;
 export type FulfillmentNotificationStatus = typeof FULFILLMENT_NOTIFICATION_STATUSES[number];
 export type NotificationFailureKind = EmailSendFailureKind |
-  "source_unavailable" | "source_lookup" | "payload_changed" | "retry_window_expired" | "attempts_exhausted";
+  "source_unavailable" | "source_lookup" | "payload_changed" | "retry_window_expired" | "attempts_exhausted" | "provider_paused";
 
 export interface NotificationHistoryEvent {
   at: Date;
@@ -20,6 +20,8 @@ export interface NotificationHistoryEvent {
 export interface SongRequestFulfillmentNotification {
   status: FulfillmentNotificationStatus;
   queuedAt: Date;
+  /** Explicitly queued by the event-driven fulfillment path. Absent on historical outboxes. */
+  eventDelivery?: boolean;
   /** Number of processing claims, including crash recovery; not a count of delivered emails. */
   attempts?: number;
   nextAttemptAt?: Date;
@@ -36,6 +38,8 @@ export interface SongRequestFulfillmentNotification {
   providerMessageId?: string;
   sentAt?: Date;
   finishedAt?: Date;
+  /** A fresh send identity is allocated only by an admin after known non-acceptance. */
+  deliveryGeneration?: number;
   manualRetryAt?: Date;
   manualRetryBy?: string;
   /** Bounded outcome history; no addresses, raw provider errors, or message bodies. */

@@ -79,7 +79,7 @@ test("fulfillment atomically completes the request, links the published song and
   assert.ok(set.fulfillmentNotification.queuedAt.getTime() >= before);
   assert.deepEqual(set, {
     status: "completed", fulfilledSongMmid: 17, updatedBy: "admin-1",
-    fulfillmentNotification: { status: "pending", queuedAt: set.fulfillmentNotification.queuedAt },
+    fulfillmentNotification: { status: "pending", queuedAt: set.fulfillmentNotification.queuedAt, eventDelivery: true },
   });
   assert.ok(!JSON.stringify(set).includes(email), "the address is not duplicated in the outbox");
 });

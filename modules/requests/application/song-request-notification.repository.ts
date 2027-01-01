@@ -22,8 +22,10 @@ export type NotificationResolution =
   | { status: "failed" | "uncertain" | "skipped"; at: Date; failureKind: NotificationFailureKind; mayHaveSent: boolean; providerPauseUntil?: Date };
 
 export interface SongRequestNotificationRepository {
-  getProviderPauseUntil(now: Date, startAt: Date): Promise<Date | null>;
+  getProviderPauseUntil(now: Date, startAt?: Date): Promise<Date | null>;
   claimNext(now: Date, startAt: Date, leaseToken: string, leaseExpiresAt: Date): Promise<NotificationClaim | null>;
+  /** Initial event can claim only its own pending notification, not the backlog. */
+  claimRequest(id: string, now: Date, leaseToken: string, leaseExpiresAt: Date): Promise<NotificationClaim | null>;
   /** Persist the uncertain-send marker, fingerprint and lease before the provider is contacted. */
   beginAttempt(claim: NotificationClaim, attempt: NotificationAttempt): Promise<boolean>;
   /** Compare the claim token: a late/stale worker can never overwrite a new owner. */
