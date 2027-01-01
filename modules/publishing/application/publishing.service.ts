@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { draftArtistsResolved } from "@/modules/content-drafts/application/content-draft-completeness";
 import type { ContentDraftRecord } from "@/modules/content-drafts";
 import type { ContentDraftService } from "@/modules/content-drafts/application/content-draft.service";
 import type { IngestionService } from "@/modules/ingestions/application/ingestion.service";
@@ -140,7 +141,10 @@ export class PublishingService {
     if (request.fulfilledSongMmid != null && song?.mmid !== request.fulfilledSongMmid) {
       throw new PublicationStateError("The source request is already linked to a different song.");
     }
-    if (!song) song = await this.createSongWithRetry(draft, ingestion.id, updatedBy);
+    if (!song) {
+      if (!draftArtistsResolved(draft.artists)) throw new DraftNotPublishableError("Resolve every artist to a profile before publishing.");
+      song = await this.createSongWithRetry(draft, ingestion.id, updatedBy);
+    }
 
     // Artist links are committed with new songs. A retry must not derive new links from a mutable draft.
     if (request.status === "accepted" && updatedBy) {

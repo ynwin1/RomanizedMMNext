@@ -178,3 +178,46 @@ test("legacy needs_admin_input drafts remain artist-editable", async () => {
 
   assert.equal(result.artists.length, 2);
 });
+
+test("inline creation is explicit, revision-checked, links a basic profile and preserves a known alias", async () => {
+  let current = draft();
+  let creations = 0;
+  const canonical = { ...canonicalArtist(), aliases: ["Requested Artist"] };
+  const service = new IngestionArtistResolutionService(
+    { getById: async () => ingestion() } as any,
+    {
+      getById: async () => current,
+      update: async (_id: unknown, revision: number, patch: any) => {
+        assert.equal(revision, current.revision);
+        current = { ...current, ...patch, revision: current.revision + 1 };
+        return current;
+      },
+    } as any,
+    { getBySlug: async () => canonical } as any,
+    async (name, actor) => { assert.equal(name, "Requested Artist"); assert.equal(actor, "admin"); creations++; return canonical; },
+  );
+  await assert.rejects(() => service.createProfile(ingestionId, { draftId, draftRevision: 3, artistIndex: 0 }, "admin"), /changed/);
+  assert.equal(creations, 0);
+  await service.createProfile(ingestionId, { draftId, draftRevision: 4, artistIndex: 0 }, "admin");
+  assert.equal(creations, 1);
+  assert.deepEqual(current.artists[0], { kind: "resolved", artistId, slug: "canonical-artist", name: "Requested Artist" });
+  await assert.rejects(() => service.createProfile(ingestionId, { draftId, draftRevision: 5, artistIndex: 0 }, "admin"), /unresolved/);
+  assert.equal(creations, 1);
+});
+
+test("confirm rejects unresolved drafts and stale resolved identity; an explicit reselection may repair a resolved row", async () => {
+  let current = draft();
+  const canonical = canonicalArtist();
+  const service = new IngestionArtistResolutionService(
+    { getById: async () => ingestion() } as any,
+    { getById: async () => current,
+      update: async (_id: unknown, _revision: unknown, patch: any) => { current = { ...current, ...patch, revision: 5 }; return current; },
+    } as any,
+    { getBySlug: async () => canonical } as any,
+  );
+  await assert.rejects(() => service.confirm(ingestionId, { draftId }), /Resolve every artist/);
+  current = draft({ artists: [{ kind: "resolved", artistId: "507f191e810c19729de860ed", name: canonical.name, slug: canonical.slug }] });
+  await assert.rejects(() => service.confirm(ingestionId, { draftId }), /profile changed/);
+  await service.resolve(ingestionId, { draftId, draftRevision: 4, artistIndex: 0, artistSlug: canonical.slug });
+  assert.equal((await service.confirm(ingestionId, { draftId })).completeness.complete, true);
+});

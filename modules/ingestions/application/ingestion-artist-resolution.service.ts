@@ -1,3 +1,6 @@
+import { artistIdentityNames, normalizeArtistName } from "@/modules/artists/domain/artist-name";
+import type { ArtistIdentity } from "@/modules/artists/application/artist-identity";
+import { ContentDraftConflictError } from "@/modules/content-drafts/application/content-draft-write.error";
 import type { ArtistService } from "@/modules/artists/application/artist.service";
 import type { ContentDraftService } from "@/modules/content-drafts/application/content-draft.service";
 import { evaluateDraftAdminInputCompleteness } from "@/modules/content-drafts";
@@ -22,6 +25,7 @@ export class IngestionArtistResolutionService {
     private readonly ingestions: Pick<IngestionService, "getById" | "transition">,
     private readonly drafts: Pick<ContentDraftService, "getById" | "update">,
     private readonly artists: Pick<ArtistService, "getBySlug">,
+    private readonly ensureProfile?: (name: string, actor: string) => Promise<ArtistIdentity>,
   ) {}
 
   private async editable(ingestionId: unknown, draftId: string) {
@@ -44,9 +48,7 @@ export class IngestionArtistResolutionService {
 
     const currentArtist = draft.artists[parsed.artistIndex];
     if (!currentArtist) throw new DraftArtistResolutionError("Draft artist index is out of range.");
-    if (currentArtist.kind !== "unresolved") {
-      throw new DraftArtistResolutionError("This draft artist is already resolved.");
-    }
+    if (draft.revision !== parsed.draftRevision) throw new ContentDraftConflictError();
 
     const canonical = await this.artists.getBySlug(parsed.artistSlug);
     const duplicateCanonical = draft.artists.some(
@@ -61,12 +63,23 @@ export class IngestionArtistResolutionService {
 
     const artists = draft.artists.map((artist, index) =>
       index === parsed.artistIndex
-        ? { kind: "resolved" as const, artistId: canonical.id, name: canonical.name, slug: canonical.slug }
+        ? { kind: "resolved" as const, artistId: canonical.id, name: artistIdentityNames(canonical).includes(normalizeArtistName(currentArtist.name)) ? currentArtist.name : canonical.name, slug: canonical.slug }
         : artist,
     );
 
     await this.drafts.update(draft.id, parsed.draftRevision, { artists }, updatedBy);
     return this.drafts.getById(draft.id);
+  }
+
+  async createProfile(ingestionId: unknown, input: RemoveDraftArtistInput, actor: string) {
+    const parsed = RemoveDraftArtistSchema.parse(input);
+    const { draft } = await this.editable(ingestionId, parsed.draftId);
+    if (draft.revision !== parsed.draftRevision) throw new ContentDraftConflictError();
+    const current = draft.artists[parsed.artistIndex];
+    if (!current || current.kind !== "unresolved") throw new DraftArtistResolutionError("Choose an unresolved artist.");
+    if (!this.ensureProfile) throw new DraftArtistResolutionError("Artist creation is not configured.");
+    const canonical = await this.ensureProfile(current.name, actor);
+    return this.resolve(ingestionId, { ...parsed, artistSlug: canonical.slug }, actor);
   }
 
   async add(ingestionId: unknown, input: AddDraftArtistInput, updatedBy?: string) {
@@ -77,9 +90,9 @@ export class IngestionArtistResolutionService {
       throw new DraftArtistResolutionError("A draft can have at most 30 artists.");
     }
 
-    const normalized = parsed.artistName.toLocaleLowerCase();
+    const normalized = normalizeArtistName(parsed.artistName);
     const duplicate = draft.artists.some(
-      artist => artist.name.trim().toLocaleLowerCase() === normalized,
+      artist => normalizeArtistName(artist.name) === normalized,
     );
     if (duplicate) {
       throw new DraftArtistResolutionError("That artist is already on this draft.");
@@ -113,12 +126,19 @@ export class IngestionArtistResolutionService {
     const completeness = evaluateDraftAdminInputCompleteness(draft);
 
     if (!completeness.artistsComplete) {
-      throw new DraftArtistResolutionError("Add at least one artist before continuing.");
+      throw new DraftArtistResolutionError("Resolve every artist before continuing.");
     }
     if (!completeness.metadataComplete) {
       throw new DraftArtistResolutionError("Complete required factual metadata before continuing.");
     }
 
+    for (const credit of draft.artists) {
+      if (credit.kind !== "resolved") throw new DraftArtistResolutionError("Resolve every artist before continuing.");
+      const profile = await this.artists.getBySlug(credit.slug);
+      if (profile.id !== credit.artistId || !artistIdentityNames(profile).includes(normalizeArtistName(credit.name))) {
+        throw new DraftArtistResolutionError("An artist profile changed. Select the correct profile again.");
+      }
+    }
     if (ingestion.status === "ready_for_review") {
       return { draft, ingestion, completeness };
     }

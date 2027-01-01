@@ -28,19 +28,22 @@ function baseDraft(overrides: Partial<ContentDraftRecord> = {}): ContentDraftRec
   };
 }
 
-test("admin-input completeness accepts unresolved name-only artists", () => {
+test("admin-input completeness requires distinct resolved artist profiles", () => {
   assert.deepEqual(evaluateDraftAdminInputCompleteness(baseDraft()), {
-    complete: true,
+    complete: false,
     metadataComplete: true,
-    artistsComplete: true,
+    artistsComplete: false,
   });
 
-  assert.deepEqual(evaluateDraftAdminInputCompleteness(baseDraft({ metadata: {} })), {
+  assert.deepEqual(evaluateDraftAdminInputCompleteness(baseDraft({ metadata: {}, artists: [{ kind: "resolved", name: "Artist", slug: "artist", artistId: "507f191e810c19729de860eb" }] })), {
     complete: false,
     metadataComplete: false,
     artistsComplete: true,
   });
 
+  const resolved = { kind: "resolved" as const, name: "Artist", slug: "artist", artistId: "507f191e810c19729de860eb" };
+  assert.equal(evaluateDraftAdminInputCompleteness(baseDraft({ artists: [resolved] })).complete, true);
+  assert.equal(evaluateDraftAdminInputCompleteness(baseDraft({ artists: [resolved, resolved] })).complete, false);
   assert.deepEqual(evaluateDraftAdminInputCompleteness(baseDraft({ artists: [] })), {
     complete: false,
     metadataComplete: true,
@@ -87,6 +90,6 @@ test("saving metadata does not auto-advance before explicit artist-list confirma
   }, "admin-1");
 
   assert.equal(transitions, 0);
-  assert.equal(result.adminInputCompleteness.complete, true);
+  assert.equal(result.adminInputCompleteness.complete, false);
   assert.equal(result.ingestion.status, "needs_admin_input");
 });

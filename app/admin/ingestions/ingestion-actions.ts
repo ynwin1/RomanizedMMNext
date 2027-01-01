@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/infrastructure/auth";
 import { logger } from "@/infrastructure/logging/logger";
-import { artistService } from "@/modules/artists";
+import { artistService, ensureMinimalArtistProfile } from "@/modules/artists";
 import { contentDraftService } from "@/modules/content-drafts";
 import {
   ingestionService,
@@ -47,6 +47,7 @@ function artistWorkflow() {
     ingestionService,
     contentDraftService,
     artistService,
+    ensureMinimalArtistProfile,
   );
 }
 
@@ -190,4 +191,20 @@ export async function confirmDraftArtistsAction(
   form: FormData,
 ) {
   return actions.confirmArtists(ingestionId, draftId, previous, form);
+}
+
+
+export async function createDraftArtistProfileAction(
+  ingestionId: string, draftId: string, draftRevision: number, artistIndex: number,
+  _previous: IngestionActionState, _form: FormData,
+): Promise<IngestionActionState> {
+  const principal = await requireAdmin();
+  try {
+    await artistWorkflow().createProfile(ingestionId, { draftId, draftRevision, artistIndex }, principal.userId);
+  } catch (error) {
+    logger.error("Draft artist creation failed", error);
+    return { message: "Unable to link the artist. Refresh and review existing profiles before retrying; a basic profile may already have been created." };
+  }
+  revalidatePath("/admin", "layout");
+  redirect("/admin/ingestions/" + ingestionId + "?artistChanged=1");
 }
