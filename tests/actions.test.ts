@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { triviaService } from "@/modules/trivia";
-import { songRequestService, type CreateSongRequestInput } from "@/modules/requests";
+import { songRequestService, SongRequestInputSchema, type CreateSongRequestInput } from "@/modules/requests";
 import { GameMode } from "@/modules/trivia/domain/game-mode";
 import { createTriviaScore } from "@/app/actions/trivia.action";
 import { createSongRequest } from "@/app/actions/song-request.action";
@@ -53,10 +53,12 @@ test("song request action redirects to success when webhook is missing after per
   const previous = process.env.DISCORD_SONG_REQ_WEBHOOK;
   delete process.env.DISCORD_SONG_REQ_WEBHOOK;
 
-  t.mock.method(songRequestService, "create", async (input: CreateSongRequestInput) => ({
-    id: "request-id",
-    ...input,
-  }));
+  const received: CreateSongRequestInput[] = [];
+  t.mock.method(songRequestService, "create", async (input: CreateSongRequestInput) => {
+    received.push(input);
+    // Exercise the service's real input validation instead of accepting a placeholder email.
+    return { id: "request-id", ...SongRequestInputSchema.parse(input) };
+  });
 
   try {
     await assert.rejects(
@@ -66,6 +68,12 @@ test("song request action redirects to success when webhook is missing after per
         error.digest.includes("NEXT_REDIRECT") &&
         error.digest.includes("/en/song-request/success"),
     );
+    assert.equal(received[0]?.notifyEmail, undefined);
+    const form = requestFormData();
+    form.set("notifyEmail", "listener@example.com");
+    await assert.rejects(() => createSongRequest("en", {}, form), (error: any) =>
+      error?.digest?.includes("/en/song-request/success"));
+    assert.equal(received[1]?.notifyEmail, "listener@example.com");
   } finally {
     if (previous === undefined) {
       delete process.env.DISCORD_SONG_REQ_WEBHOOK;

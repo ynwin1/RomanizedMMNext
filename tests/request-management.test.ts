@@ -121,7 +121,19 @@ test("fulfillWithSong validates request id and song identity before persistence"
  await service.fulfillWithSong(id,17,"admin");
  assert.deepEqual(calls,[id+":17:admin"]);
 });
-test("fulfillWithSong rejects missing or previously completed requests",async()=>{
- const service=new SongRequestService(repository({fulfillAccepted:async()=>false}));
- await assert.rejects(service.fulfillWithSong(id,17,"admin"),SongRequestConflictError);
+test("fulfillWithSong rejects missing, unlinked, or differently linked requests", async () => {
+  for (const existing of [null, entity, { ...entity, status: "completed" as const }, { ...entity, status: "completed" as const, fulfilledSongMmid: 18 }]) {
+    const service = new SongRequestService(repository({ fulfillAccepted: async () => false, findById: async () => existing }));
+    await assert.rejects(service.fulfillWithSong(id, 17, "admin"), SongRequestConflictError);
+  }
+});
+
+test("fulfillWithSong accepts a retry of the same completed song without another write", async () => {
+  let calls = 0;
+  const service = new SongRequestService(repository({
+    fulfillAccepted: async () => { calls++; return false; },
+    findById: async () => ({ ...entity, status: "completed", fulfilledSongMmid: 17 }),
+  }));
+  await service.fulfillWithSong(id, 17, "admin");
+  assert.equal(calls, 1);
 });

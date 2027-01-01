@@ -1,6 +1,13 @@
 export type SongRequestStatus = "pending" | "reviewing" | "accepted" | "rejected" | "completed";
 export type StoredSongRequestStatus = SongRequestStatus | "added";
 
+// Internal outbox metadata, stored on the request so queuing is atomic with fulfillment.
+// The existing notifyEmail and fulfilledSongMmid are the recipient/song references.
+export interface SongRequestFulfillmentNotification {
+  status: "pending";
+  queuedAt: Date;
+}
+
 export interface SongRequestEntity {
   id: string;
   songName: string;
@@ -19,5 +26,5 @@ export interface SongRequestEntity {
 
 export type CreateSongRequestInput = Omit<
   SongRequestEntity,
-  "id" | "createdAt" | "updatedAt" | "updatedBy" | "status"
+  "id" | "createdAt" | "updatedAt" | "updatedBy" | "status" | "fulfilledSongMmid"
 >;

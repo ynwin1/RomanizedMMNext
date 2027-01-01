@@ -70,7 +70,9 @@ export async function createSongRequest(
       details: detailsText,
       requestedBy: reqBy,
       songStory: songStr,
-      notifyEmail: email,
+      // Keep the optional address absent in storage; the human-readable placeholder
+      // is only for Discord, not a valid email address.
+      notifyEmail,
     });
 
     if (discordWebhook) {
