@@ -13,6 +13,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   const [page, openCount] = await Promise.all([adminReads.listRequests(query), songRequestService.getAdminCount("pending")]);
 
   return <div className="space-y-6">
+    <Link href="/admin/requests/notifications" className="inline-block rounded border border-zinc-700 px-4 py-2 text-sm hover:bg-zinc-900">Request email history</Link>
     <BulkRejectOpenRequests count={openCount} cutoff={new Date().toISOString()}/>
     <AdminListView title="Requests" base="/admin/requests" query={query} page={page} requestStatus
     headers={["Song", "Artist", "Status", "Requested (UTC)", "Actions"]}

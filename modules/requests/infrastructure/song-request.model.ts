@@ -17,6 +17,13 @@ export interface ISongRequest extends mongoose.Document {
   fulfillmentNotification?: SongRequestFulfillmentNotification;
 }
 
+const NotificationHistorySchema = new Schema({
+  at: { type: Date, required: true },
+  status: { type: String, enum: FULFILLMENT_NOTIFICATION_STATUSES, required: true },
+  attempt: { type: Number, min: 0, required: true },
+  failureKind: String,
+}, { _id: false });
+
 const FulfillmentNotificationSchema = new Schema<SongRequestFulfillmentNotification>({
   status: { type: String, enum: FULFILLMENT_NOTIFICATION_STATUSES, required: true },
   queuedAt: { type: Date, required: true },
@@ -33,6 +40,9 @@ const FulfillmentNotificationSchema = new Schema<SongRequestFulfillmentNotificat
   providerMessageId: String,
   sentAt: Date,
   finishedAt: Date,
+  manualRetryAt: Date,
+  manualRetryBy: String,
+  history: { type: [NotificationHistorySchema], default: undefined },
 }, { _id: false });
 
 const SongRequestSchema: Schema<ISongRequest> = new Schema({
@@ -56,6 +66,10 @@ SongRequestSchema.index(
   { partialFilterExpression: { "fulfillmentNotification.status": { $exists: true } } },
 );
 SongRequestSchema.index({ "fulfillmentNotification.providerPauseUntil": 1 }, { sparse: true });
+SongRequestSchema.index(
+  { "fulfillmentNotification.queuedAt": -1, _id: -1 },
+  { partialFilterExpression: { "fulfillmentNotification.status": { $exists: true } } },
+);
 
 const SongRequest: Model<ISongRequest> = models.SongRequest || mongoose.model("SongRequest", SongRequestSchema);
 export default SongRequest;

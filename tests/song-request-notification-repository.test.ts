@@ -80,6 +80,7 @@ test("finalize compares claim ownership, clears lease/retry fields and preserves
     assert.equal(update.$set["fulfillmentNotification.sentAt"], now);
     assert.equal(update.$unset["fulfillmentNotification.leaseToken"], 1);
     assert.equal(update.$unset["fulfillmentNotification.nextAttemptAt"], 1);
+    assert.deepEqual(update.$push, { "fulfillmentNotification.history": { $each: [{ at: now, status: "sent", attempt: 1 }], $slice: -16 } });
     assert.ok(!update.$inc);
     assert.ok(!("notifyEmail" in update.$set));
     assert.deepEqual(options, { runValidators: true, upsert: false, timestamps: false });
@@ -101,12 +102,13 @@ test("retry writes backoff and global cooldown without losing the attempt finger
     assert.equal(update.$set["fulfillmentNotification.providerPauseUntil"], lease);
     assert.equal(update.$set["fulfillmentNotification.failureKind"], "ambiguous");
     assert.equal(update.$set["fulfillmentNotification.mayHaveSent"], true);
+    assert.deepEqual(update.$push, { "fulfillmentNotification.history": { $each: [{ at: now, status: "retry_wait", attempt: 1, failureKind: "ambiguous" }], $slice: -16 } });
     assert.ok(!("fulfillmentNotification.payloadFingerprint" in update.$unset));
     assert.ok(!("fulfillmentNotification.firstAttemptAt" in update.$unset));
     return { modifiedCount: 1 };
   });
   assert.equal(await new MongoSongRequestNotificationRepository().resolve(claim, {
-    status: "retry_wait", nextAttemptAt: lease, providerPauseUntil: lease, failureKind: "ambiguous", mayHaveSent: true,
+    status: "retry_wait", at: now, nextAttemptAt: lease, providerPauseUntil: lease, failureKind: "ambiguous", mayHaveSent: true,
   }), true);
 });
 
@@ -120,4 +122,74 @@ test("global cooldown reads only a future cooldown on activation-eligible comple
     } };
   });
   assert.equal(await new MongoSongRequestNotificationRepository().getProviderPauseUntil(now, startAt), lease);
+});
+
+test("admin list only projects non-private history fields, uses literal filter and bounded paging", async t => {
+  t.mock.method(database, "default", async () => {});
+  const filter = { "fulfillmentNotification.status": "failed", $or: [{ songName: /a\.b/i }, { artist: /a\.b/i }] };
+  t.mock.method(SongRequest, "countDocuments", async (actual: unknown) => { assert.deepEqual(actual, filter); return 1; });
+  t.mock.method(SongRequest, "find", (actual: unknown) => {
+    assert.deepEqual(actual, filter);
+    return { sort: (sort: unknown) => {
+      assert.deepEqual(sort, { "fulfillmentNotification.queuedAt": -1, _id: -1 });
+      return { skip: (skip: number) => {
+        assert.equal(skip, 20);
+        return { limit: (limit: number) => {
+          assert.equal(limit, 20);
+          return { select: (projection: string) => {
+            assert.equal(projection, "songName artist fulfillmentNotification.status fulfillmentNotification.queuedAt fulfillmentNotification.attempts fulfillmentNotification.sentAt");
+            return { lean: async () => [{
+              _id: id, songName: "Song", artist: "Artist", notifyEmail: "secret@example.com",
+              fulfillmentNotification: { status: "failed", queuedAt: now, payloadFingerprint: "secret" },
+            }] };
+          } };
+        } };
+      } };
+    } };
+  });
+  const page = await new MongoSongRequestNotificationRepository().listNotificationAdmin({ page: 2, limit: 20, q: "a.b", status: "failed" });
+  assert.deepEqual(page.items, [{ id, songName: "Song", artist: "Artist", status: "failed", queuedAt: now, attempts: 0, sentAt: undefined }]);
+});
+
+test("manual retry uses conditional failed snapshot, preserves cutoff, identity and cooldown, and records administrator", async t => {
+  t.mock.method(database, "default", async () => {});
+  const source = {
+    id, songName: "Song", artist: "Artist", status: "completed" as const, notifyEmail: claim.notifyEmail, fulfilledSongMmid: 17,
+    notification: { status: "failed" as const, queuedAt: startAt, attempts: 5, mayHaveSent: false,
+      finishedAt: now, firstAttemptAt: startAt, lastAttemptAt: now, payloadFingerprint: "original", failureKind: "configuration" as const, providerPauseUntil: lease },
+  };
+  let writes = 0;
+  let modifiedCount = 1;
+  t.mock.method(model, "updateOne", async (filter: any, update: any, options: unknown) => {
+    writes++;
+    assert.equal(filter._id, id);
+    assert.equal(filter.status, "completed");
+    assert.equal(filter.notifyEmail, claim.notifyEmail);
+    assert.equal(filter.fulfilledSongMmid, 17);
+    assert.equal(filter["fulfillmentNotification.status"], "failed");
+    assert.equal(filter["fulfillmentNotification.mayHaveSent"], false);
+    assert.equal(filter["fulfillmentNotification.finishedAt"], now);
+    assert.equal(filter["fulfillmentNotification.attempts"], 5);
+    assert.equal(filter["fulfillmentNotification.payloadFingerprint"], "original");
+    assert.equal(filter["fulfillmentNotification.providerPauseUntil"], lease);
+    for (const field of ["manualRetryAt", "manualRetryBy", "providerMessageId", "sentAt", "leaseToken", "leaseExpiresAt"]) {
+      assert.deepEqual(filter["fulfillmentNotification." + field], { $exists: false });
+    }
+    assert.deepEqual(update.$set, {
+      "fulfillmentNotification.status": "pending", "fulfillmentNotification.manualRetryAt": now,
+      "fulfillmentNotification.manualRetryBy": "admin-1",
+    });
+    assert.deepEqual(update.$unset, {
+      "fulfillmentNotification.failureKind": 1, "fulfillmentNotification.finishedAt": 1, "fulfillmentNotification.nextAttemptAt": 1,
+    });
+    assert.deepEqual(update.$push, { "fulfillmentNotification.history": { $each: [{ at: now, status: "pending", attempt: 5 }], $slice: -16 } });
+    assert.deepEqual(options, { runValidators: true, upsert: false, timestamps: false });
+    return { modifiedCount };
+  });
+  const repo = new MongoSongRequestNotificationRepository();
+  assert.equal(await repo.requeueFailedNotification(source, now, "admin-1"), true);
+  modifiedCount = 0;
+  assert.equal(await repo.requeueFailedNotification(source, now, "admin-1"), false);
+  assert.equal(await repo.requeueFailedNotification({ ...source, notification: { ...source.notification, mayHaveSent: true } }, now, "admin-1"), false);
+  assert.equal(writes, 2);
 });

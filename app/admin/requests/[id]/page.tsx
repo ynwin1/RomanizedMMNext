@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/infrastructure/auth";
 import { songRequestService, SongRequestIdSchema } from "@/modules/requests";
 import { NotFoundError } from "@/shared/errors/not-found.error";
+import { notificationAdmin } from "../notification.data";
+import NotificationDetail from "../notification-detail";
 import RequestDecisionForm from "../request-decision-form";
 
 export default async function RequestPage({ params }: {
@@ -13,6 +15,11 @@ export default async function RequestPage({ params }: {
   if (!SongRequestIdSchema.safeParse(id).success) notFound();
 
   const request = await songRequestService.getAdminDetail(id).catch(error => {
+    if (error instanceof NotFoundError) notFound();
+    throw error;
+  });
+
+  const notification = await notificationAdmin.detail(id).catch(error => {
     if (error instanceof NotFoundError) notFound();
     throw error;
   });
@@ -54,5 +61,7 @@ export default async function RequestPage({ params }: {
 
     {request.status === "completed" &&
       <p className="mt-6 text-zinc-400">This request has been completed.</p>}
+
+    <NotificationDetail id={id} detail={notification}/>
   </section>;
 }

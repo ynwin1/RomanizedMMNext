@@ -8,10 +8,10 @@ const requestStatuses = [
   ["rejected", "Rejected"], ["completed", "Completed"],
 ] as const;
 
-export function AdminListView({ title, base, query, page, headers, rows, requestStatus = false }: {
+export function AdminListView({ title, base, query, page, headers, rows, requestStatus = false, statusOptions }: {
   title: string; base: string; query: { q: string; status?: string };
   page: Pick<AdminPage<unknown>, "total" | "page" | "totalPages">;
-  headers: string[]; rows: ReactNode; requestStatus?: boolean;
+  headers: string[]; rows: ReactNode; requestStatus?: boolean; statusOptions?: readonly (readonly [string, string])[];
 }) {
   return (
     <section aria-labelledby="list-heading">
@@ -20,10 +20,10 @@ export function AdminListView({ title, base, query, page, headers, rows, request
         <label className="flex flex-col gap-1 text-sm">Search
           <input name="q" defaultValue={query.q} maxLength={100} className="rounded border border-zinc-700 bg-zinc-900 p-2" />
         </label>
-        {requestStatus && <label className="flex flex-col gap-1 text-sm">Status
+        {(requestStatus || statusOptions) && <label className="flex flex-col gap-1 text-sm">Status
           <select name="status" defaultValue={query.status ?? ""} className="rounded border border-zinc-700 bg-zinc-900 p-2">
             <option value="">All statuses</option>
-            {requestStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {(statusOptions ?? requestStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>}
         <button className="rounded bg-indigo-600 px-4 py-2 hover:bg-indigo-500" type="submit">Apply filters</button>

@@ -1,6 +1,10 @@
 import connectDB from "@/infrastructure/database/mongodb";
 import type { NotificationAttempt, NotificationClaim, NotificationResolution, SongRequestNotificationRepository } from "../application/song-request-notification.repository";
-import SongRequest from "./song-request.model";
+import SongRequest, { type ISongRequest } from "./song-request.model";
+import { adminPage } from "@/shared/admin-list";
+import { literalSearch } from "@/shared/literal-search";
+import type { FilterQuery } from "mongoose";
+import { manualRetryBlock, type AdminNotificationQuery, type NotificationAdminRepository, type NotificationAdminSource } from "../application/song-request-notification-admin";
 
 const PREFIX = "fulfillmentNotification.";
 
@@ -12,7 +16,62 @@ function owned(claim: NotificationClaim) {
   };
 }
 
-export class MongoSongRequestNotificationRepository implements SongRequestNotificationRepository {
+export class MongoSongRequestNotificationRepository implements SongRequestNotificationRepository, NotificationAdminRepository {
+  async listNotificationAdmin(query: AdminNotificationQuery) {
+    await connectDB();
+    const filter: FilterQuery<ISongRequest> = {
+      [PREFIX + "status"]: query.status ?? { $exists: true },
+      ...(query.q ? { $or: [{ songName: literalSearch(query.q) }, { artist: literalSearch(query.q) }] } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      SongRequest.find(filter).sort({ [PREFIX + "queuedAt"]: -1, _id: -1 })
+        .skip((query.page - 1) * query.limit).limit(query.limit)
+        .select("songName artist fulfillmentNotification.status fulfillmentNotification.queuedAt fulfillmentNotification.attempts fulfillmentNotification.sentAt").lean(),
+      SongRequest.countDocuments(filter),
+    ]);
+    return adminPage(rows.flatMap(row => row.fulfillmentNotification ? [{
+      id: String(row._id), songName: row.songName, artist: row.artist,
+      status: row.fulfillmentNotification.status, queuedAt: row.fulfillmentNotification.queuedAt,
+      attempts: row.fulfillmentNotification.attempts ?? 0, sentAt: row.fulfillmentNotification.sentAt,
+    }] : []), total, query);
+  }
+
+  async findNotificationAdmin(id: string): Promise<NotificationAdminSource | null> {
+    await connectDB();
+    const row = await SongRequest.findById(id)
+      .select("songName artist status notifyEmail fulfilledSongMmid fulfillmentNotification").lean();
+    return row ? {
+      id: String(row._id), songName: row.songName, artist: row.artist, status: row.status,
+      notifyEmail: row.notifyEmail, fulfilledSongMmid: row.fulfilledSongMmid, notification: row.fulfillmentNotification,
+    } : null;
+  }
+
+  async requeueFailedNotification(source: NotificationAdminSource, at: Date, adminId: string): Promise<boolean> {
+    if (!adminId || manualRetryBlock(source, at)) return false;
+    await connectDB();
+    const n = source.notification!;
+    // Compare the exact failed snapshot. No stale/double-click/concurrent worker can
+    // overwrite a different result. Keep the original queuedAt (activation cutoff),
+    // attempts, first attempt, fingerprint, provider cooldown, and idempotency key.
+    const absent = { $exists: false };
+    const result = await SongRequest.updateOne({
+      _id: source.id, status: "completed", notifyEmail: source.notifyEmail, fulfilledSongMmid: source.fulfilledSongMmid,
+      [PREFIX + "status"]: "failed", [PREFIX + "mayHaveSent"]: false,
+      [PREFIX + "attempts"]: n.attempts, [PREFIX + "queuedAt"]: n.queuedAt,
+      [PREFIX + "finishedAt"]: n.finishedAt, [PREFIX + "failureKind"]: n.failureKind,
+      [PREFIX + "firstAttemptAt"]: n.firstAttemptAt ?? absent,
+      [PREFIX + "lastAttemptAt"]: n.lastAttemptAt ?? absent,
+      [PREFIX + "payloadFingerprint"]: n.payloadFingerprint ?? absent,
+      [PREFIX + "providerPauseUntil"]: n.providerPauseUntil ?? absent,
+      ...Object.fromEntries(["leaseToken", "leaseExpiresAt", "sentAt", "providerMessageId", "manualRetryAt", "manualRetryBy"].map(field => [PREFIX + field, absent])),
+    }, {
+      $set: { [PREFIX + "status"]: "pending", [PREFIX + "manualRetryAt"]: at, [PREFIX + "manualRetryBy"]: adminId },
+      $unset: { [PREFIX + "failureKind"]: 1, [PREFIX + "finishedAt"]: 1, [PREFIX + "nextAttemptAt"]: 1 },
+      $push: { [PREFIX + "history"]: { $each: [{ at, status: "pending", attempt: n.attempts }], $slice: -16 } },
+    }, { runValidators: true, upsert: false, timestamps: false });
+    return result.modifiedCount === 1;
+  }
+
   async getProviderPauseUntil(now: Date, startAt: Date): Promise<Date | null> {
     await connectDB();
     const row = await SongRequest.findOne({
@@ -95,7 +154,13 @@ export class MongoSongRequestNotificationRepository implements SongRequestNotifi
       if (resolution.status === "retry_wait") put("nextAttemptAt", resolution.nextAttemptAt);
       else put("finishedAt", resolution.at);
     }
-    const result = await SongRequest.updateOne(owned(claim), { $set: set, $unset: unset }, {
+    const event = {
+      at: resolution.at, status: resolution.status, attempt: claim.notification.attempts ?? 1,
+      ...(resolution.status !== "sent" ? { failureKind: resolution.failureKind } : {}),
+    };
+    const result = await SongRequest.updateOne(owned(claim), { $set: set, $unset: unset,
+      $push: { [PREFIX + "history"]: { $each: [event], $slice: -16 } },
+    }, {
       runValidators: true, upsert: false, timestamps: false,
     });
     return result.modifiedCount === 1;
