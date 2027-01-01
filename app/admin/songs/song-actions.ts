@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/infrastructure/auth";
 import { songService, generateSongMoodPreview, moodometerService } from "@/modules/songs";
-import { artistService, listArtistIdentities, searchArtistIdentities, planMinimalArtist, DuplicateArtistError } from "@/modules/artists";
+import { listArtistIdentities, searchArtistIdentities, ensureMinimalArtistProfile, DuplicateArtistError } from "@/modules/artists";
 import {songRequestService} from "@/modules/requests";
 import { AdminSongGenerationInputSchema } from "@/modules/admin/application/admin-song-generation.service";
 import { after } from "next/server";
@@ -86,11 +86,9 @@ export async function createSongArtistAction(name: string) {
   const parsed = z.string().trim().min(1).max(500).safeParse(name);
   if (!parsed.success) return { ok: false as const, message: "Enter an artist name." };
   try {
-    const plan = planMinimalArtist(await listArtistIdentities(), parsed.data);
-    if (plan.kind === "existing") return { ok: true as const, artist: plan.artist };
-    const artist = await artistService.createArtist(plan.artist, principal.userId);
+    const artist = await ensureMinimalArtistProfile(parsed.data, principal.userId);
     revalidatePath("/admin/artists");
-    return { ok: true as const, artist: { id: artist.id, name: artist.name, slug: artist.slug } };
+    return { ok: true as const, artist };
   } catch (error) {
     if (error instanceof DuplicateArtistError) return { ok: false as const, message: "A profile was created concurrently. Search for it again." };
     logger.error("Inline artist creation failed", error);

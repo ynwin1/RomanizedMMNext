@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/infrastructure/auth";
-import { artistService } from "@/modules/artists";
+import { listArtistIdentities, searchArtistIdentities } from "@/modules/artists";
 import { contentDraftService } from "@/modules/content-drafts";
 import { ingestionService, IngestionIdSchema } from "@/modules/ingestions";
 import { NotFoundError } from "@/shared/errors/not-found.error";
@@ -9,7 +9,7 @@ import { generationFailureNotice } from "@/shared/ai-generation-failure-message"
 import SourceForm from "../source-form";
 import GenerationForm from "../generation-form";
 import ReviewForm from "../review-form";
-import ArtistResolutionForm from "../artist-resolution-form";
+import ArtistResolutionForm, { CreateDraftArtistProfileForm } from "../artist-resolution-form";
 import ArtistAddForm from "../artist-add-form";
 import ArtistRemoveForm from "../artist-remove-form";
 
@@ -63,10 +63,10 @@ export default async function IngestionPage({ params, searchParams }: {
   const canSearchArtist =
     reviewStage &&
     artistQ.length > 0 &&
-    selectedArtist?.kind === "unresolved";
+    !!selectedArtist;
 
   const artistCandidates = canSearchArtist
-    ? (await artistService.getAdminList({ page: 1, limit: 10, q: artistQ })).items
+    ? searchArtistIdentities(await listArtistIdentities(), artistQ)
     : [];
 
   return <section>
@@ -119,7 +119,7 @@ export default async function IngestionPage({ params, searchParams }: {
       <div className="mt-6 rounded-xl border border-zinc-800 p-4">
         <h2 className="text-xl font-semibold">Artists</h2>
         <p className="mt-1 text-sm text-zinc-400">
-          Add as many artists as needed. Artists may stay name-only if they do not exist in RomanizedMM yet.
+          Resolve each credited artist to an existing profile or create a basic one before publishing.
         </p>
 
         <div className="mt-4 space-y-5">
@@ -138,7 +138,7 @@ export default async function IngestionPage({ params, searchParams }: {
                 artistIndex={index}
               />
 
-              {artist.kind === "unresolved" && <>
+              {<>
                 <form method="get" className="mt-3 flex gap-2">
                   <input type="hidden" name="artistIndex" value={index} />
                   <input
@@ -159,9 +159,11 @@ export default async function IngestionPage({ params, searchParams }: {
                         candidates={artistCandidates}
                       />
                     : <p className="mt-3 text-sm text-zinc-400">
-                        No match found. Keeping this artist name-only is fine.
+                        No match found. Create a basic profile or search using another spelling.
                       </p>}
                 </>}
+                {artist.kind === "unresolved" && <CreateDraftArtistProfileForm ingestionId={ingestion.id} draftId={draft.id}
+                  draftRevision={draft.revision} artistIndex={index} name={artist.name} />}
               </>}
             </div>
           )}

@@ -40,8 +40,8 @@ function draft(overrides: Partial<ContentDraftRecord> = {}): ContentDraftRecord 
         slug: "known-artist",
       },
       {
-        kind: "unresolved",
-        name: "New Singer",
+        kind: "resolved",
+        name: "New Singer", slug: "new-singer", artistId: "507f191e810c19729de860ed",
       },
     ],
     revision: 7,
@@ -135,7 +135,7 @@ test("publish creates canonical song, completes request, then approves ingestion
   });
   assert.deepEqual(createInput.artistName, [
     { name: "Known Artist", slug: "known-artist", artistId: "507f191e810c19729de860ec" },
-    { name: "New Singer" },
+    { name: "New Singer", slug: "new-singer", artistId: "507f191e810c19729de860ed" },
   ]);
   assert.deepEqual(calls, [
     "song",
@@ -157,7 +157,7 @@ test("publish resumes from an existing canonical song instead of creating a dupl
         return {} as any;
       },
     } as any,
-    { getByIngestionId: async () => draft() } as any,
+    { getByIngestionId: async () => draft({ artists: [{ kind: "unresolved", name: "Legacy Artist" }] }) } as any,
     {
       getPublishedByIngestion: async () => publishedSong,
       getNextMmid: async () => { nextIds++; return 201; },
@@ -429,4 +429,18 @@ test("publish refuses a source request already linked to another song before cre
     },
   );
   await assert.rejects(() => service.publish(ingestionId, "admin-1"), PublicationStateError);
+});
+
+test("new publication rejects unresolved artists before allocating or writing a song", async () => {
+  const service = new PublishingService(
+    { getById: async () => ingestion() } as any,
+    { getByIngestionId: async () => draft({ artists: [{ kind: "unresolved", name: "Unknown Artist" }] }) } as any,
+    {
+      getPublishedByIngestion: async () => null,
+      getNextMmid: async () => { throw new Error("unexpected allocation"); },
+      createPublishedSong: async () => { throw new Error("unexpected create"); },
+    } as any,
+    { getAdminDetail: async () => ({ id: requestId, status: "completed", revision: 4 }) } as any,
+  );
+  await assert.rejects(() => service.publish(ingestionId), /Resolve every artist/);
 });

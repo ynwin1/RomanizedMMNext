@@ -14,8 +14,19 @@ export { listArtistsForHealth } from "./infrastructure/artist-health.repository"
 
 export { repairArtistSongReferences } from "./infrastructure/artist-association-repair.repository";
 
-export { listArtistIdentities } from "./infrastructure/artist-identity.repository";
+import { listArtistIdentities } from "./infrastructure/artist-identity.repository";
+import { planMinimalArtist } from "./application/artist-identity";
+export { listArtistIdentities };
 export { planMinimalArtist, searchArtistIdentities } from "./application/artist-identity";
 export type { ArtistIdentity } from "./application/artist-identity";
 export { readArtistLinkProfiles, updateArtistSongLink } from "./infrastructure/artist-song-links.repository";
 export type { ArtistLinkProfile } from "./infrastructure/artist-song-links.repository";
+
+
+/** Called only by an explicit authenticated admin action. */
+export async function ensureMinimalArtistProfile(name: string, actor: string) {
+  const plan = planMinimalArtist(await listArtistIdentities(), name);
+  if (plan.kind === "existing") return plan.artist;
+  const artist = await artistService.createArtist(plan.artist, actor);
+  return { id: artist.id, name: artist.name, slug: artist.slug };
+}
