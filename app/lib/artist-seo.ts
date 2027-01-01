@@ -11,9 +11,10 @@ export function artistSeo(artist: ArtistEntity, locale: string, listedSongs: rea
   const path = artistPath(artist.slug);
   const { canonical, languages: alternateLanguages } = localizedAlternates(path, locale);
   const isBurmese = locale === "my";
+  const localName = isBurmese && artist.nameMy?.trim() ? artist.nameMy.trim() : artist.name;
   const bio = (isBurmese ? artist.biographyMy : artist.biography)?.trim();
   const intro = isBurmese
-    ? `${artist.name} ၏ သီချင်းများနှင့် သီချင်းစာသားများကို ရှာဖွေဖတ်ရှုပါ။`
+    ? `${localName} ၏ သီချင်းများနှင့် သီချင်းစာသားများကို ရှာဖွေဖတ်ရှုပါ။`
     : `Explore songs and lyrics by ${artist.name}.`;
   const description = metadataText(bio ? `${intro} ${bio}` : intro);
   const socials = artist.socials
@@ -24,7 +25,7 @@ export function artistSeo(artist: ArtistEntity, locale: string, listedSongs: rea
   // Match the biography that is actually displayed, including the English fallback.
   const visibleBio = bio || artist.biography?.trim();
   const image = httpsUrl(artist.imageLink);
-  const title = isBurmese ? `${artist.name} သီချင်းများ` : `${artist.name} Songs & Lyrics`;
+  const title = isBurmese ? `${localName} သီချင်းများ` : `${artist.name} Songs & Lyrics`;
   const seen = new Set<number>();
   const songs = listedSongs.flatMap(song => {
     if (!Number.isSafeInteger(song.mmid) || song.mmid <= 0 || !song.songName.trim() || seen.has(song.mmid)) return [];
@@ -36,12 +37,14 @@ export function artistSeo(artist: ArtistEntity, locale: string, listedSongs: rea
       url: localizedUrl(locale, songPath(song.songName, song.mmid)),
     }];
   });
+  const alternateNames = [...new Set([artist.nameMy, ...(artist.aliases ?? [])].filter((name): name is string => typeof name === "string" && !!name.trim()).map(name => name.trim()))].filter(name => name !== artist.name);
   const entity = {
     "@context": "https://schema.org",
     "@type": type,
     "@id": id,
     mainEntityOfPage: entityReference(`${canonical}#webpage`),
     name: artist.name,
+    ...(alternateNames.length ? { alternateName: alternateNames } : {}),
     url: canonical,
     ...(visibleBio ? { description: visibleBio } : {}),
     ...(image ? { image } : {}),
