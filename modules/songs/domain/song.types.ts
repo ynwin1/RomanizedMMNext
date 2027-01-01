@@ -3,6 +3,7 @@ import type { LyricsV2 } from "./lyrics-v2.types";
 export interface SongArtist {
   name: string;
   slug?: string;
+  artistId?: string;
 }
 
 export interface SongEntity {

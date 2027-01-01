@@ -3,6 +3,7 @@ import { artistIdentityNames, normalizeArtistName } from "../../artists/domain/a
 /** Read model for legacy catalogue integrity. No writes or automatic identity resolution. */
 export interface AuditArtist {
   id: string;
+  revision?: number;
   name?: unknown;
   nameMy?: unknown;
   aliases?: unknown;
@@ -17,6 +18,7 @@ export interface AuditArtist {
 }
 
 export interface AuditSong {
+  revision?: number;
   mmid?: unknown;
   songName?: unknown;
   artistName?: unknown;
@@ -25,7 +27,7 @@ export interface AuditSong {
 export const ARTIST_HEALTH_RECORD_LIMIT = 10_000;
 
 type SongRef = { mmid: number | null; title: string };
-type CreditIssueKind = "missing-profile-candidate" | "name-only-match" | "ambiguous-name" | "broken-slug" | "ambiguous-slug" | "name-mismatch" | "invalid-credit" | "duplicate-credit";
+type CreditIssueKind = "missing-profile-candidate" | "name-only-match" | "ambiguous-name" | "broken-slug" | "ambiguous-slug" | "name-mismatch" | "invalid-credit" | "duplicate-credit" | "identity-mismatch" | "missing-artist-id";
 type ReferenceIssueKind = "missing-reverse" | "stale-reverse" | "reverse-without-link" | "duplicate-reverse" | "invalid-reverse";
 
 const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
@@ -49,9 +51,11 @@ function append<K, V>(map: Map<K, V[]>, key: K, value: V) {
 
 export function buildArtistHealth(artists: readonly AuditArtist[], songs: readonly AuditSong[]) {
   const bySlug = new Map<string, AuditArtist[]>();
+  const byId = new Map<string, AuditArtist>();
   const byName = new Map<string, AuditArtist[]>();
   for (const artist of artists) {
     const slug = slugOf(artist.slug);
+    byId.set(artist.id, artist);
     if (slug) append(bySlug, slug, artist);
     for (const name of artistIdentityNames(artist)) append(byName, name, artist);
   }
@@ -94,8 +98,13 @@ export function buildArtistHealth(artists: readonly AuditArtist[], songs: readon
       const slugMatches = slug ? bySlug.get(slug) ?? [] : [];
       if (slugMatches.length === 1) {
         const artist = slugMatches[0];
+        if (credit.artistId != null && credit.artistId !== "" && credit.artistId !== artist.id) {
+          issue("identity-mismatch", name, slug, [artist]);
+          continue;
+        }
         linkedCredits++;
         confirmedArtists.add(artist.id);
+        if (!credit.artistId && /^[a-f0-9]{24}$/i.test(artist.id)) issue("missing-artist-id", name, slug, [artist]);
         if (!artistIdentityNames(artist).includes(normalized)) issue("name-mismatch", name, slug, [artist]);
         if (seenProfiles.has(artist.id)) issue("duplicate-credit", name, slug, [artist]);
         seenProfiles.add(artist.id);
@@ -106,7 +115,10 @@ export function buildArtistHealth(artists: readonly AuditArtist[], songs: readon
         }
         continue;
       }
-      if (slug) issue(slugMatches.length > 1 ? "ambiguous-slug" : "broken-slug", name, slug, slugMatches.length ? slugMatches : matches);
+      if (!slug && credit.artistId != null && credit.artistId !== "") {
+        const idMatch = typeof credit.artistId === "string" ? byId.get(credit.artistId) : undefined;
+        issue("identity-mismatch", name, slug, idMatch ? [idMatch] : []);
+      } else if (slug) issue(slugMatches.length > 1 ? "ambiguous-slug" : "broken-slug", name, slug, slugMatches.length ? slugMatches : matches);
       else if (normalized) issue(matches.length > 1 ? "ambiguous-name" : matches.length === 1 ? "name-only-match" : "missing-profile-candidate", name, "", matches);
       if (normalized) {
         const key = JSON.stringify([slug, normalized]);

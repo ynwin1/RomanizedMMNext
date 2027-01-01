@@ -42,7 +42,7 @@ export function buildArtistBackfillPlan(artists: readonly AuditArtist[], songs: 
   return {
     candidates,
     matchingProfileGroups: report.creditGroups.filter(group => group.kind === "name-only-match").length,
-    manualCreditGroups: report.creditGroups.filter(group => ["ambiguous-name", "broken-slug", "ambiguous-slug", "name-mismatch", "invalid-credit", "duplicate-credit"].includes(group.kind)).length,
+    manualCreditGroups: report.creditGroups.filter(group => ["ambiguous-name", "broken-slug", "ambiguous-slug", "name-mismatch", "invalid-credit", "duplicate-credit", "identity-mismatch", "missing-artist-id"].includes(group.kind)).length,
   };
 }
 

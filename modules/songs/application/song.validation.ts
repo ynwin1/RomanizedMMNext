@@ -23,6 +23,7 @@ export const SongContentSchema = z.object({
   artistName: z.array(z.object({
     name: title,
     slug: artistSlug.optional(),
+    artistId: z.string().regex(/^[a-f0-9]{24}$/i, "Use a valid artist ID").optional(),
   }).strict()).min(1).max(30),
   albumName: optionalText,
   genre: title,

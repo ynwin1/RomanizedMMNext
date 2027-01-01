@@ -126,3 +126,5 @@ export async function getRelatedSongs(artists: readonly SongArtist[], currentSon
 }
 
 export { listSongsForArtistHealth } from "./infrastructure/song-artist-health.repository";
+
+export { repairSongArtistCredits } from "./infrastructure/song-artist-repair.repository";

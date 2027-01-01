@@ -3,7 +3,7 @@ import type { ArtistEditRecord } from "../../artists/application/artist.dto";
 import { normalizeArtistName } from "../../artists/domain/artist-name";
 import type { AuditSong } from "./artist-health";
 
-type MergeCredit = { name: string; slug?: string };
+type MergeCredit = { name: string; slug?: string; artistId?: string };
 type SongChange = { mmid: number; title: string; before: MergeCredit[]; after: MergeCredit[] };
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -12,7 +12,8 @@ const validCredit = (value: unknown): value is MergeCredit => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const credit = value as Record<string, unknown>;
   return typeof credit.name === "string" && !!credit.name.trim() &&
-    (credit.slug == null || typeof credit.slug === "string");
+    (credit.slug == null || typeof credit.slug === "string") &&
+    (credit.artistId == null || typeof credit.artistId === "string");
 };
 const hasSlug = (value: unknown, slug: string) => !!value && typeof value === "object" && (value as { slug?: unknown }).slug === slug;
 
@@ -62,8 +63,13 @@ export function buildArtistMergePlan(source: ArtistEditRecord, target: ArtistEdi
       continue;
     }
     seen.add(song.mmid);
-    targetForward.add(song.mmid);
     const typed = credits as MergeCredit[];
+    if (typed.some(credit => (credit.slug === source.slug && credit.artistId && credit.artistId !== source.id) ||
+        (credit.slug === target.slug && credit.artistId && credit.artistId !== target.id))) {
+      blockers.push(`Conflicting artist ID in song ${song.mmid}.`);
+      continue;
+    }
+    targetForward.add(song.mmid);
     const after: MergeCredit[] = [];
     let seenMerged = false;
     for (const credit of typed) {
@@ -73,7 +79,7 @@ export function buildArtistMergePlan(source: ArtistEditRecord, target: ArtistEdi
         if (seenMerged) continue;
         seenMerged = true;
         // Preserve credited name and any current/future fields, update only identity.
-        after.push({ ...credit, slug: target.slug });
+        after.push({ ...credit, slug: target.slug, ...(/^[a-f0-9]{24}$/i.test(target.id) ? {artistId: target.id} : {}) });
       } else after.push({ ...credit });
     }
     changes.push({ mmid: song.mmid, title: typeof song.songName === "string" ? song.songName : "(Missing song title)", before: typed.map(credit => ({ ...credit })), after });
