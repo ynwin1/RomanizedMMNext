@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/infrastructure/auth";
 import { artistService, ArtistSlugSchema } from "@/modules/artists";
@@ -20,6 +21,12 @@ export default async function EditArtistPage({ params, searchParams }: {
   });
   const { saved } = await searchParams;
 
+  if (artist.mergedInto) return <section className="space-y-4">
+    <h1 className="text-3xl font-bold">{artist.name}</h1>
+    <p>This profile is archived and its public URL redirects to the canonical artist. The original metadata remains stored for audit.</p>
+    <Link className="underline" href={"/admin/artists/" + encodeURIComponent(artist.mergedInto.slug) + "/edit"}>Edit canonical artist</Link>
+    <AdminAuditMeta createdAt={artist.createdAt} updatedAt={artist.updatedAt} updatedBy={artist.updatedBy} />
+  </section>;
   return <section>
     <h1 className="text-3xl font-bold">Edit artist</h1>
     {saved === "1" && <p role="status" className="mt-4 text-emerald-300">Artist saved successfully.</p>}

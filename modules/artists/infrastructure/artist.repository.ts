@@ -18,6 +18,7 @@ function toEntity(artist: ArtistPersistenceRecord): ArtistEntity {
     slug: artist.slug,
     nameMy: artist.nameMy,
     aliases: artist.aliases,
+    ...(artist.mergedInto ? { mergedInto: artist.mergedInto } : {}),
     imageLink: artist.imageLink,
     bannerLink: artist.bannerLink,
     biography: artist.biography,
@@ -70,7 +71,7 @@ export class MongoArtistRepository implements IArtistRepository {
 
     const versionFilter = revision === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: revision };
     const artist = await Artist.findOneAndUpdate(
-      { slug, ...versionFilter },
+      { slug, mergedInto: null, ...versionFilter },
       { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}), $inc: { __v: 1 } },
       { new: true, runValidators: true, upsert: false },
     ).lean();
@@ -89,12 +90,13 @@ export class MongoArtistRepository implements IArtistRepository {
     const filter = pattern ? { $or: [{ name: pattern }, { slug: pattern }, { nameMy: pattern }, { aliases: pattern }] } : {};
     const [rows, total] = await Promise.all([
       Artist.find(filter).sort({ name: 1, _id: 1 }).skip((query.page - 1) * query.limit)
-        .limit(query.limit).select("name slug type musicGenre songs -_id").lean(),
+        .limit(query.limit).select("name slug type musicGenre songs mergedInto -_id").lean(),
       Artist.countDocuments(filter),
     ]);
     return adminPage(rows.map(row => ({
       name: row.name,
       slug: row.slug,
+      ...(row.mergedInto ? { mergedInto: row.mergedInto } : {}),
       type: row.type,
       musicGenre: row.musicGenre ?? [],
       songCount: row.songs?.length ?? 0,
@@ -111,7 +113,7 @@ export class MongoArtistRepository implements IArtistRepository {
     if (slugs.length === 0) return null;
 
     await connectDB();
-    const artists = await Artist.find({ slug: { $in: slugs } }).lean();
+    const artists = await Artist.find({ slug: { $in: slugs }, mergedInto: null }).lean();
     const bySlug = new Map(artists.map(artist => [artist.slug, artist]));
 
     for (const slug of slugs) {
@@ -124,7 +126,7 @@ export class MongoArtistRepository implements IArtistRepository {
   async addSongReference(slug: string, mmid: number, updatedBy?: string): Promise<ArtistEntity | null> {
     await connectDB();
     const artist = await Artist.findOneAndUpdate(
-      { slug },
+      { slug, mergedInto: null },
       {
         $addToSet: { songs: mmid },
         ...(updatedBy ? { $set: { updatedBy } } : {}),
@@ -138,7 +140,7 @@ export class MongoArtistRepository implements IArtistRepository {
   async listCatalogue(page: number, limit: number, query = ""): Promise<ArtistCataloguePage> {
     await connectDB();
     const namePattern = artistCatalogueNamePattern(query);
-    const filter = namePattern ? {$or: [{name: namePattern}, {nameMy: namePattern}, {aliases: namePattern}, {slug: namePattern}]} : {};
+    const filter = { mergedInto: null, ...(namePattern ? {$or: [{name: namePattern}, {nameMy: namePattern}, {aliases: namePattern}, {slug: namePattern}]} : {}) };
     const [artists, totalArtistCount] = await Promise.all([
       Artist.find(filter)
         .sort({ name: 1 })

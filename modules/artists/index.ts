@@ -30,3 +30,4 @@ export async function ensureMinimalArtistProfile(name: string, actor: string) {
   const artist = await artistService.createArtist(plan.artist, actor);
   return { id: artist.id, name: artist.name, slug: artist.slug };
 }
+export { mergeArtistProfiles, hasArchivedArtistRedirects } from "./infrastructure/artist-merge.repository";

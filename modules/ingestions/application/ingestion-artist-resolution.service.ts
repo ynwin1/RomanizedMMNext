@@ -51,6 +51,7 @@ export class IngestionArtistResolutionService {
     if (draft.revision !== parsed.draftRevision) throw new ContentDraftConflictError();
 
     const canonical = await this.artists.getBySlug(parsed.artistSlug);
+    if (canonical.mergedInto) throw new DraftArtistResolutionError("This profile is archived. Select the canonical artist.");
     const duplicateCanonical = draft.artists.some(
       (artist, index) =>
         index !== parsed.artistIndex &&
@@ -135,7 +136,7 @@ export class IngestionArtistResolutionService {
     for (const credit of draft.artists) {
       if (credit.kind !== "resolved") throw new DraftArtistResolutionError("Resolve every artist before continuing.");
       const profile = await this.artists.getBySlug(credit.slug);
-      if (profile.id !== credit.artistId || !artistIdentityNames(profile).includes(normalizeArtistName(credit.name))) {
+      if (profile.mergedInto || profile.id !== credit.artistId || !artistIdentityNames(profile).includes(normalizeArtistName(credit.name))) {
         throw new DraftArtistResolutionError("An artist profile changed. Select the correct profile again.");
       }
     }

@@ -570,3 +570,15 @@ test("legacy artist creation API records the authenticated admin actor", async t
   const response = await artistPOST(new Request("https://example.com/api/artist", {method: "POST", body: JSON.stringify({name: "Artist", slug: "artist"})}));
   assert.equal(response.status, 201);
 });
+
+test("archived artist API permanently redirects to a verified active canonical artist", async t => {
+  const target = { id: "target-id", name: "Artist", slug: "artist", musicGenre: [], songs: [], likes: 0 };
+  const old = { ...target, id: "old-id", slug: "old", mergedInto: { artistId: target.id, slug: target.slug, mergedAt: new Date() } };
+  t.mock.method(artistService, "getBySlug", async (slug: string) => slug === "old" ? old : target);
+  const response = await artistGET(new Request("https://example.com/api/artist/old"), { params: Promise.resolve({ slug: "old" }) });
+  assert.equal(response.status, 308);
+  assert.equal(response.headers.get("location"), "https://example.com/api/artist/artist");
+  t.mock.method(artistService, "getBySlug", async (slug: string) => slug === "old" ? old : { ...target, id: "wrong" });
+  const invalid = await artistGET(new Request("https://example.com/api/artist/old"), { params: Promise.resolve({ slug: "old" }) });
+  assert.equal(invalid.status, 404);
+});

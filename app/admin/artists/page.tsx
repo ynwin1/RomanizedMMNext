@@ -10,10 +10,10 @@ export default async function ArtistsPage({ searchParams }: { searchParams: Prom
     <AdminListView title="Artists" base="/admin/artists" query={query} page={page}
       headers={["Artist", "Slug", "Type", "Genres", "Songs", "Actions"]}
       rows={page.items.length ? page.items.map(artist => <tr key={artist.slug}>
-        <td className="p-4">{artist.name}</td><td className="p-4">{artist.slug}</td>
+        <td className="p-4">{artist.name}{artist.mergedInto && <span className="ml-2 text-xs text-zinc-400">Archived</span>}</td><td className="p-4">{artist.slug}</td>
         <td className="p-4">{artist.type}</td><td className="p-4">{artist.musicGenre.join(", ")}</td>
         <td className="p-4">{artist.songCount}</td>
-        <td className="p-4"><Link className="underline" href={"/admin/artists/" + encodeURIComponent(artist.slug) + "/edit"}>Edit<span className="sr-only"> {artist.name}</span></Link></td>
+        <td className="p-4"><Link className="underline" href={"/admin/artists/" + encodeURIComponent(artist.slug) + "/edit"}>{artist.mergedInto ? "View" : "Edit"}<span className="sr-only"> {artist.name}</span></Link></td>
       </tr>) : <EmptyAdminRow columns={6} />} />
   </>;
 }

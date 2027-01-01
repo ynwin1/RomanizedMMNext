@@ -20,12 +20,19 @@ export interface ArtistSocials {
   appleMusic?: string;
 }
 
+export interface ArtistArchive {
+  artistId: string;
+  slug: string;
+  mergedAt: Date;
+}
+
 export interface ArtistEntity {
   id: string;
   name: string;
   slug: string;
   nameMy?: string;
   aliases?: string[];
+  mergedInto?: ArtistArchive;
   imageLink?: string;
   bannerLink?: string;
   biography?: string;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildArtistMergePlan } from "../modules/admin/application/artist-merge-plan";
+import { buildArtistMergePlan, applyArtistMerge } from "../modules/admin/application/artist-merge-plan";
 import type { ArtistEditRecord } from "../modules/artists/application/artist.dto";
 
 const profile = (id: string, name: string, slug: string, options: Partial<ArtistEditRecord> = {}): ArtistEditRecord => ({
@@ -19,7 +19,8 @@ test("merge preview retains target identity and preserves unrelated credits, ded
   const plan = buildArtistMergePlan(source, target, songs);
   assert.equal(plan.target.id, "target");
   assert.equal(plan.source.slug, "old");
-  assert.deepEqual(plan.targetSongs, [1, 2, 8]);
+  assert.deepEqual(plan.targetSongs, [1, 2]);
+  assert.ok(plan.warnings.some(warning => warning.includes("source-only reverse")));
   assert.deepEqual(plan.changes[0].after, [{ name: "Artist old", slug: "artist" }, { name: "Other", slug: "other" }, { name: "Unlinked" }]);
   assert.equal(plan.changes.length, 1);
   assert.deepEqual(plan.aliases, ["Known alias", "Artist old", "မြန်မာ", "Old Alias"]);
@@ -61,4 +62,38 @@ test("preview fingerprint changes when profile revisions or explicit song eviden
   assert.equal(first.fingerprint, buildArtistMergePlan(source, target, [song]).fingerprint);
   assert.notEqual(first.fingerprint, buildArtistMergePlan({...source, revision: 1}, target, [song]).fingerprint);
   assert.notEqual(first.fingerprint, buildArtistMergePlan(source, target, [{...song, artistName: [...song.artistName, { name: "Other", slug: "other" }]}]).fingerprint);
+});
+
+test("merge blocks archived identities, redirect chains, conflicting IDs, and unknown credited spellings", () => {
+  const source = profile("507f191e810c19729de860ec", "Old", "old"), target = profile("507f191e810c19729de860ed", "Keep", "keep");
+  assert.ok(buildArtistMergePlan(source, target, [], true).blockers.length);
+  assert.ok(buildArtistMergePlan({ ...source, mergedInto: { artistId: target.id, slug: target.slug, mergedAt: new Date() } }, target, []).blockers.length);
+  assert.ok(buildArtistMergePlan(source, target, [{ mmid: 1, artistName: [{ name: "Old", artistId: source.id }] }]).blockers.length);
+  assert.ok(buildArtistMergePlan(source, target, [{ mmid: 2, artistName: [{ name: "Unverified", slug: "old" }] }]).blockers.length);
+  assert.ok(buildArtistMergePlan(source, target, Array.from({length: 51}, (_, i) => ({
+    mmid: i + 1, artistName: [{ name: "Old", slug: "old" }],
+  }))).blockers.length);
+  const initial = buildArtistMergePlan(source, target, [{ mmid: 1, revision: 1, artistName: [{ name: "Old", slug: "old" }] }]);
+  const revised = buildArtistMergePlan(source, target, [{ mmid: 1, revision: 2, artistName: [{ name: "Old", slug: "old" }] }]);
+  assert.notEqual(initial.fingerprint, revised.fingerprint);
+  assert.deepEqual(initial.changes[0].after, [{ name: "Old", slug: "keep", artistId: target.id }]);
+});
+
+test("apply requires administrator, explicit confirmation and fresh preview; only the reviewed plan commits", async () => {
+  const source = profile("507f191e810c19729de860ec", "Old", "old"), target = profile("507f191e810c19729de860ed", "Keep", "keep");
+  const plan = buildArtistMergePlan(source, target, []);
+  const input = { source: "old", target: "keep", fingerprint: plan.fingerprint, confirmed: true };
+  let reads = 0, writes = 0;
+  const deps = {
+    authorize: async () => ({ userId: "admin" }),
+    preview: async () => { reads++; return plan; },
+    commit: async (selected: typeof plan, actor: string) => { assert.equal(selected.fingerprint, plan.fingerprint); assert.equal(actor, "admin"); writes++; },
+  };
+  await assert.rejects(() => applyArtistMerge({ ...deps, authorize: async () => { throw new Error("denied"); } }, input), /denied/);
+  assert.equal(reads, 0);
+  assert.equal((await applyArtistMerge(deps, { ...input, confirmed: false })).merged, false);
+  assert.equal((await applyArtistMerge(deps, { ...input, fingerprint: "f".repeat(64) })).merged, false);
+  assert.equal(writes, 0);
+  assert.equal((await applyArtistMerge(deps, input)).merged, true);
+  assert.equal(writes, 1);
 });

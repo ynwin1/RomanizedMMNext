@@ -1,10 +1,12 @@
 import mongoose, { Schema, Model, models } from "mongoose";
+import type { ArtistArchive } from "../domain/artist.types";
 
 export interface IArtist extends mongoose.Document {
     name: string;
     slug: string;
     nameMy?: string;
     aliases?: string[];
+    mergedInto?: ArtistArchive;
     imageLink?: string;
     bannerLink?: string;
     biography?: string;
@@ -38,6 +40,8 @@ const ArtistSchema: Schema<IArtist> = new Schema({
     slug: { type: String, required: true, unique: true },
     nameMy: { type: String },
     aliases: { type: [String], default: undefined },
+    mergedInto: { type: new Schema({ artistId: { type: String, required: true }, slug: { type: String, required: true },
+      mergedAt: { type: Date, required: true } }, { _id: false }), default: undefined },
     imageLink: { type: String },
     bannerLink: { type: String },
     biography: { type: String, required: false },

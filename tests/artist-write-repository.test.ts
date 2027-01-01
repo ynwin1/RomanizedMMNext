@@ -66,7 +66,7 @@ test("artist update is atomic, validates, never upserts, clears optional fields 
   const repo = new MongoArtistRepository();
   const saved = await repo.update("artist", 2, content, "admin-1");
   assert.equal(saved?.slug, "artist");
-  assert.deepEqual(filter, { slug: "artist", __v: 2 });
+  assert.deepEqual(filter, { slug: "artist", mergedInto: null, __v: 2 });
   assert.deepEqual(options, { new: true, runValidators: true, upsert: false });
 
   const mutation = update as { $set: Record<string, unknown>; $unset: Record<string, number>; $inc: object };
@@ -78,7 +78,7 @@ test("artist update is atomic, validates, never upserts, clears optional fields 
   assert.equal(Object.hasOwn(mutation.$set, "likes"), false);
 
   await repo.update("artist", 0, { ...content, bannerLink: "https://example.com/banner.jpg" });
-  assert.deepEqual(filter, { slug: "artist", $or: [{ __v: 0 }, { __v: { $exists: false } }] });
+  assert.deepEqual(filter, { slug: "artist", mergedInto: null, $or: [{ __v: 0 }, { __v: { $exists: false } }] });
   assert.equal((update as typeof mutation).$unset.bannerLink, undefined);
 });
 
@@ -113,7 +113,7 @@ test("publishing adds song reference idempotently with addToSet and advances rev
 
   const saved = await new MongoArtistRepository().addSongReference("artist", 200, "admin-1");
   assert.equal(saved?.songs.includes(200), true);
-  assert.deepEqual(filterSeen, { slug: "artist" });
+  assert.deepEqual(filterSeen, { slug: "artist", mergedInto: null });
   assert.deepEqual(updateSeen, {
     $addToSet: { songs: 200 },
     $set: { updatedBy: "admin-1" },
