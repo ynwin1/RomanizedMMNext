@@ -15,10 +15,10 @@ export async function applyAssociationRepair(_previous: {repaired: number; messa
     result = await applyArtistAssociationRepair({
       authorize: async () => principal, listArtists: listArtistsForHealth, listSongs: listSongsForArtistHealth,
       commit: commitArtistAssociationBatch,
-    }, { selected: form.getAll("song"), confirmed: form.get("confirmed") === "on" });
+    }, { selected: form.getAll("song"), confirmed: form.get("confirmed") === "on", scope: form.get("scope") ?? undefined, artistId: form.get("artistId") ?? undefined });
   } catch (error) {
     logger.error("Artist association repair transaction failed", error);
-    return { repaired: 0, message: "The repair could not be confirmed. Refresh the audit before retrying; no nontransactional fallback was attempted." };
+    return { repaired: 0, message: "Could not fix the links. Reload and try again." };
   }
   if (result.repaired) {
     try {revalidatePath("/", "layout");} catch (error) {logger.error("Artist association refresh failed", error);}
