@@ -126,6 +126,10 @@ export default async function Page({params, searchParams}: Params) {
           })}
         </div>}
 
+        {biography.trim() && <section className="mt-10 rounded-xl border border-theme-border bg-surface p-5 sm:p-7">
+          <Biography biography={biography} locale={locale} />
+        </section>}
+
         <section aria-labelledby="artist-songs-title" className="mt-12">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-2 border-b border-theme-border pb-4">
             <h2 id="artist-songs-title" className="text-2xl font-bold sm:text-3xl">{locale === "my" ? "သီချင်းများ" : "Songs on RomanizedMM"}</h2>
@@ -174,10 +178,6 @@ export default async function Page({params, searchParams}: Params) {
                 : <div key={`${member.name}-${index}`} className={classes}>{content}</div>;
             })}
           </div>
-        </section>}
-
-        {biography.trim() && <section className="mt-10 rounded-xl border border-theme-border bg-surface p-5 sm:p-7">
-          <Biography biography={biography} locale={locale} />
         </section>}
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-theme-border pt-5 text-sm">

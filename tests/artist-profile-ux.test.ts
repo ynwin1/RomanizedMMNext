@@ -37,3 +37,10 @@ test("artist songs are searchable by song and collaborating credit, with bounded
   assert.equal(paginateArtistSongs(songs, " team 143 ", "bad").matches, 15);
   assert.equal(paginateArtistSongs(songs, "no match", "1").songs.length, 0);
 });
+
+test("artist biography appears above the song catalogue when present", () => {
+  const page = readFileSync("app/(pages)/[locale]/(artists)/artist/[slug]/page.tsx", "utf8");
+  const biography = page.indexOf("<Biography biography={biography}");
+  const songs = page.indexOf('<section aria-labelledby="artist-songs-title"');
+  assert.ok(biography >= 0 && songs >= 0 && biography < songs);
+});
