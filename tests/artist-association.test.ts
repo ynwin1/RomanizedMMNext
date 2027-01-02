@@ -13,22 +13,25 @@ test("association preview binds unique names and existing exact slugs to permane
   const songs = [song(1,[{name:"Alias"}]),song(2,[{name:"Artist",slug:"artist"},{name:"Band",slug:"band"}])];
   const plan = buildArtistAssociationPlan(artists,songs);
   assert.equal(plan.candidates.length,2);
-  assert.deepEqual(plan.candidates[0].after,[{name:"Alias",slug:"artist",artistId:idA}]);
-  assert.deepEqual(plan.candidates[1].after,[{name:"Artist",slug:"artist",artistId:idA},{name:"Band",slug:"band",artistId:idB}]);
+  assert.deepEqual(plan.candidates[0].artists.map(a=>[a.id,a.index,a.match,a.needsLink]),[[idA,0,"suggested",true]]);
+  assert.deepEqual(plan.candidates[1].artists.map(a=>[a.id,a.index,a.match,a.needsLink]),[[idA,0,"existing",true],[idB,1,"existing",true]]);
   const batch = buildAssociationBatch(plan.candidates);
   assert.deepEqual(batch.artists.map(a=>[a.id,a.mmids]),[[idA,[2]],[idB,[2]]]);
   assert.equal(batch.songs.length,2);
 });
 
-test("identity conflicts, unknown names, broken slugs, ambiguous names and duplicates remain manual",()=>{
+test("conflicts and duplicates stay manual while unrelated verified credits and legacy fields can be repaired",()=>{
   const artists=[artist(idA,"Artist","artist",[],["Shared"]),artist(idB,"Band","band",[],["Shared"])];
   const plan=buildArtistAssociationPlan(artists,[
     song(1,[{name:"Shared"}]), song(2,[{name:"Artist",slug:"missing"}]),song(3,[{name:"Wrong",slug:"artist"}]),
     song(4,[{name:"Artist",slug:"artist",artistId:idB}]),song(5,[{name:"Artist"},{name:"Missing"}]),
     song(6,[{name:"Artist"},{name:"Artist",slug:"artist"}]),song(7,[{name:"Artist",unexpected:"legacy"}]),
   ]);
-  assert.equal(plan.candidates.length,0);
-  assert.equal(plan.manualSongs,7);
+  assert.deepEqual(plan.candidates.map(row=>row.mmid),[5,7]);
+  assert.deepEqual(plan.candidates[0].artists.map(a=>a.id),[idA]);
+  assert.equal(plan.manualSongs,6);
+  assert.match(plan.manual.find(row=>row.mmid===5)!.issues[0], /Missing: No matching artist profile/);
+  assert.match(plan.manual.find(row=>row.mmid===6)!.issues[0], /credited more than once/);
 });
 
 test("already canonical song with missing reverse reference remains a candidate; complete songs are clean",()=>{
@@ -38,7 +41,7 @@ test("already canonical song with missing reverse reference remains a candidate;
   assert.equal(plan.cleanSongs,1);
   assert.equal(plan.candidates.length,1);
   assert.equal(plan.candidates[0].artists[0].missingReverse,true);
-  assert.deepEqual(plan.candidates[0].before,plan.candidates[0].after);
+  assert.equal(plan.candidates[0].artists[0].needsLink,false);
 });
 
 test("health distinguishes missing permanent IDs and conflicting IDs",()=>{
@@ -84,4 +87,41 @@ test("transaction failures propagate and are never reported as a successful repa
     authorize:async()=>({userId:"admin"}),listArtists:async()=>artists,listSongs:async()=>songs,
     commit:async()=>{throw Error("transaction aborted");},
   },{selected:[key],confirmed:true}),/transaction aborted/);
+});
+
+test("verified Hlwan Paing links are eligible despite an unrelated unresolved or malformed credit and legacy fields",()=>{
+  const artists=[artist(idA,"Hlwan Paing","hlwan-paing",[168,173])];
+  const raw=[{name:"Hlwan Paing",slug:"hlwan-paing",_id:"legacy-id"},{name:"Unknown"},null];
+  const plan=buildArtistAssociationPlan(artists,[song(168,raw),song(173,[{...raw[0]}, {name:"Conflicting",slug:"broken"}])]);
+  assert.deepEqual(plan.candidates.map(row=>row.mmid),[168,173]);
+  assert.deepEqual(plan.candidates.map(row=>row.artists.map(a=>[a.id,a.index,a.needsLink,a.match])),[[[idA,0,true,"existing"]],[[idA,0,true,"existing"]]]);
+  assert.equal(plan.manualSongs,2);
+  assert.equal(raw[0]!.slug,"hlwan-paing");
+  assert.equal(raw[0]!._id,"legacy-id");
+});
+
+test("scope and artist selection never repair unconfirmed suggestions or other groups",async()=>{
+  const artists=[artist(idA,"Artist","artist"),artist(idB,"Band","band")];
+  const songs=[song(1,[{name:"Artist",slug:"artist"},{name:"Band"}])];
+  const selected=[buildArtistAssociationPlan(artists,songs).candidates[0].key];
+  let commits=0;
+  const deps={authorize:async()=>({userId:"admin"}),listArtists:async()=>artists,listSongs:async()=>songs,
+    commit:async(batch:ArtistAssociationBatch)=>{
+      commits++;
+      assert.deepEqual(batch.artists.map(a=>a.id),[idA]);
+      assert.deepEqual(batch.songs[0].artists.map(a=>a.index),[0]);
+    }};
+  assert.equal((await applyArtistAssociationRepair(deps,{selected,confirmed:true,scope:"existing",artistId:idB})).repaired,0);
+  assert.equal((await applyArtistAssociationRepair(deps,{selected,confirmed:true,scope:"existing"})).repaired,1);
+  assert.equal(commits,1);
+});
+
+test("credit fingerprint detects changed legacy fields even when revision and target are unchanged",async()=>{
+  const artists=[artist(idA,"Artist","artist")];
+  const initial=song(1,[{name:"Artist",slug:"artist",_id:"old"}]);
+  const selected=[buildArtistAssociationPlan(artists,[initial]).candidates[0].key];
+  const result=await applyArtistAssociationRepair({authorize:async()=>({userId:"admin"}),listArtists:async()=>artists,
+    listSongs:async()=>[song(1,[{name:"Artist",slug:"artist",_id:"new"}])],
+    commit:async()=>{throw Error("must not commit");}},{selected,confirmed:true,scope:"existing"});
+  assert.equal(result.repaired,0);
 });
