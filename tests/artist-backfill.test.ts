@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyArtistBackfill, buildArtistBackfillPlan, loadArtistBackfill } from "../modules/admin/application/artist-backfill";
+import { applyArtistBackfill, buildArtistBackfillPlan, loadArtistBackfill, type BackfillCandidate } from "../modules/admin/application/artist-backfill";
 import { ARTIST_BACKFILL_BATCH_LIMIT } from "../modules/admin/application/artist-backfill.constants";
 import type { AuditArtist, AuditSong } from "../modules/admin/application/artist-health";
 
@@ -35,17 +35,19 @@ test("possible composite credits, malformed song IDs and excessive names require
 });
 
 function dependencies(artists: AuditArtist[], songs: AuditSong[]) {
-  const created: Array<{ name: string; slug: string; actor: string }> = [];
+  const commits: Array<{ rows: BackfillCandidate[]; actor: string }> = [];
   let reads = 0;
   return {
-    created,
+    commits,
     reads: () => reads,
     deps: {
       authorize: async () => ({ userId: "admin-1" }),
       listArtists: async () => { reads++; return artists; },
       listSongs: async () => { reads++; return songs; },
-      create: async (input: { name: string; slug: string }, actor: string) => { created.push({ ...input, actor }); artists.push(artist(String(artists.length + 1), input.name, input.slug)); },
-      logFailure: () => {},
+      commit: async (rows: BackfillCandidate[], actor: string) => {
+        commits.push({ rows, actor });
+        for (const row of rows) artists.push(artist(String(artists.length + 1), row.name, row.slug));
+      },
     },
   };
 }
@@ -56,7 +58,7 @@ test("preview requires auth and does not write artists", async () => {
   assert.equal(d.reads(), 0);
   const plan = await loadArtistBackfill(d.deps);
   assert.equal(plan.candidates.length, 1);
-  assert.deepEqual(d.created, []);
+  assert.deepEqual(d.commits, []);
 });
 
 test("apply requires authorization, confirmation, valid unique keys, and bounded selections", async () => {
@@ -70,40 +72,54 @@ test("apply requires authorization, confirmation, valid unique keys, and bounded
   assert.equal(d.reads(), 0);
 });
 
-test("only explicitly selected current profiles are created, with actor and no invented metadata; retries are stale", async () => {
+test("creates and links only reviewed artists, and retries are stale", async () => {
   const songs = [song(1, "New Artist"), song(2, "Not Selected"), song(3, "A & B")];
   const d = dependencies([], songs);
-  const candidates = buildArtistBackfillPlan([], songs).candidates;
-  const selected = [candidates.find(c => c.name === "New Artist")!.key, candidates.find(c => c.name === "A & B")!.key];
+  const plan = buildArtistBackfillPlan([], songs);
+  const selected = [plan.candidates.find(c => c.name === "New Artist")!.key];
   const result = await applyArtistBackfill(d.deps, { selected, confirmed: true });
-  assert.deepEqual(d.created, [{ name: "New Artist", slug: "new-artist", actor: "admin-1" }]);
-  assert.equal(result.skipped, 1);
-  const repeated = await applyArtistBackfill(d.deps, { selected, confirmed: true });
-  assert.equal(repeated.created.length, 0);
-  assert.equal(repeated.skipped, 2);
+  assert.deepEqual(result.created, [{ name: "New Artist", slug: "new-artist" }]);
+  assert.equal(result.linkedSongs, 1);
+  assert.equal(d.commits.length, 1);
+  assert.equal(d.commits[0].actor, "admin-1");
+  assert.deepEqual(d.commits[0].rows[0].links, [{mmid: 1, revision: 0, before: [{name: "New Artist"}], index: 0}]);
+  assert.equal((await applyArtistBackfill(d.deps, { selected, confirmed: true })).created.length, 0);
+  assert.equal(d.commits.length, 1);
 });
 
-test("changing source evidence invalidates a previously selected candidate", async () => {
-  const old = [song(1, "New Artist")];
-  const key = buildArtistBackfillPlan([], old).candidates[0].key;
-  const d = dependencies([], [...old, song(2, "New Artist")]);
-  const result = await applyArtistBackfill(d.deps, { selected: [key], confirmed: true });
-  assert.equal(result.skipped, 1);
-  assert.deepEqual(d.created, []);
-});
-
-test("independent batch creations report partial failure accurately without retrying writes", async () => {
-  const songs = [song(1, "Artist A"), song(2, "Artist B")];
+test("mixed safe and manual selections do not create any profiles", async () => {
+  const songs = [song(1, "Artist A"), song(2, "A & B")];
   const d = dependencies([], songs);
-  const keys = buildArtistBackfillPlan([], songs).candidates.map(c => c.key);
-  const result = await applyArtistBackfill({
-    ...d.deps,
-    create: async (input, actor) => {
-      if (input.name === "Artist A") throw Error("duplicate");
-      return d.deps.create(input, actor);
-    },
-  }, { selected: keys, confirmed: true });
-  assert.equal(result.failed, 1);
-  assert.equal(result.created.length, 1);
-  assert.deepEqual(d.created.map(c => c.name), ["Artist B"]);
+  const selected = buildArtistBackfillPlan([], songs).candidates.map(c => c.key);
+  assert.equal((await applyArtistBackfill(d.deps, { selected, confirmed: true })).created.length, 0);
+  assert.deepEqual(d.commits, []);
+});
+
+test("changing source song revision or evidence invalidates a selection", async () => {
+  const old = [song(1, "New Artist")];
+  const selected = [buildArtistBackfillPlan([], old).candidates[0].key];
+  for (const songs of [[...old, song(2, "New Artist")], [{...old[0], revision: 1}]]) {
+    const d = dependencies([], songs);
+    assert.equal((await applyArtistBackfill(d.deps, { selected, confirmed: true })).created.length, 0);
+    assert.deepEqual(d.commits, []);
+  }
+});
+
+test("duplicate credit and conflicting identity evidence need manual review", () => {
+  const plan = buildArtistBackfillPlan([], [
+    {mmid: 1, songName: "Duplicate", artistName: [{name: "Artist A"}, {name: "Artist A"}]},
+    song(2, "Artist B"), song(3, "Artist B", "broken"),
+  ]);
+  assert.ok(plan.candidates.every(row => row.reason));
+});
+
+test("shared song is counted once for multiple reviewed artist profiles", async () => {
+  const songs = [{mmid: 1, songName: "Duet", artistName: [{name: "Artist A"}, {name: "Artist B"}]}];
+  const d = dependencies([], songs);
+  const selected = buildArtistBackfillPlan([], songs).candidates.map(c => c.key);
+  const result = await applyArtistBackfill(d.deps, { selected, confirmed: true });
+  assert.equal(result.created.length, 2);
+  assert.equal(result.linkedSongs, 1);
+  assert.equal(d.commits.length, 1);
+  assert.deepEqual(d.commits[0].rows.map(row => row.links[0].index), [0, 1]);
 });
