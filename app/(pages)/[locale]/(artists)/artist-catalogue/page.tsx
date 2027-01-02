@@ -29,7 +29,7 @@ const Page = async ({ params, searchParams }: ArtistCataloguePageProps) => {
   const { locale } = await params;
   const options = parseArtistCatalogueOptions(await searchParams);
   const query = options.q;
-  const { artists, totalPages, matchingArtists, totalArtists, artistsWithSongs, types } = await getCatalogue(options);
+  const { artists, totalPages, matchingArtists, types } = await getCatalogue(options);
 
   const translator = await getTranslations("ArtistCatalogue");
   const selectClass = "min-h-11 rounded-lg border border-theme-border bg-surface px-3 text-foreground";
@@ -38,7 +38,6 @@ const Page = async ({ params, searchParams }: ArtistCataloguePageProps) => {
     <main className="mx-auto w-full max-w-6xl px-4 pb-14 pt-10 sm:px-6">
       <header className="mb-8 border-b border-theme-border pb-8">
         <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{translator("title")}</h1>
-        <p className="mt-3 text-sm text-muted">{totalArtists} {locale === "my" ? "အဆိုတော်များ" : "artists"} · {artistsWithSongs} {locale === "my" ? "သီချင်းရှိသူများ" : "with songs on RomanizedMM"}</p>
       </header>
       <div className="mb-6 rounded-xl border border-theme-border bg-surface p-4 sm:p-5">
         <CatalogueSearch initialQuery={query} locale={locale} mode="artists" />
