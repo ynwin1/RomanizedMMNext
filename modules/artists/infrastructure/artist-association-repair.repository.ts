@@ -1,4 +1,5 @@
 import type { ClientSession } from "mongoose";
+import { CreateArtistSchema } from "../application/artist.validation";
 import Artist from "./artist.model";
 
 export async function repairArtistSongReferences(profile: {
@@ -24,4 +25,10 @@ export async function repairArtistSongReferences(profile: {
     $set: {updatedBy: actor}, $inc: {__v: 1},
   }, {session, runValidators: true, upsert: false});
   if (result.matchedCount !== 1) throw new Error("Artist revision changed");
+}
+
+/** Create a minimal profile and its reverse song links inside the caller's transaction. */
+export async function createBackfilledArtist(input: { name: string; slug: string; songs: number[] }, actor: string, session: ClientSession) {
+  const [artist] = await Artist.create([{ ...CreateArtistSchema.parse(input), updatedBy: actor }], { session });
+  return String(artist._id);
 }

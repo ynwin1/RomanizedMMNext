@@ -21,7 +21,7 @@ export type ArtistAssociationCandidate = {
 };
 export type ArtistAssociationBatch = { songs: ArtistAssociationCandidate[]; artists: Array<ProfileTarget & { mmids: number[] }> };
 
-function parsedCredit(value: unknown): SongArtist | null {
+export function parsedCredit(value: unknown): SongArtist | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   if (Object.keys(row).some(key => !["name", "slug", "artistId"].includes(key)) || typeof row.name !== "string" || !row.name.trim()) return null;

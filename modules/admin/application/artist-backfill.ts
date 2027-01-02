@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { buildArtistHealth, loadArtistHealthSnapshot, type AuditArtist, type AuditSong } from "./artist-health";
 import { normalizeArtistName } from "../../artists/domain/artist-name";
 
-import { ARTIST_BACKFILL_BATCH_LIMIT } from "./artist-backfill.constants";
+import { parsedCredit } from "./artist-association";
+import type { SongArtist } from "../../songs/domain/song.types";
+import { ARTIST_BACKFILL_BATCH_LIMIT, ARTIST_BACKFILL_SONG_LIMIT } from "./artist-backfill.constants";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 function slugBase(name: string): string {
@@ -27,17 +29,38 @@ export function buildArtistBackfillPlan(artists: readonly AuditArtist[], songs: 
     const base = slugBase(group.name);
     if (base) bases.set(base, (bases.get(base) ?? 0) + 1);
   }
+  const songsById = new Map<number, AuditSong | null>();
+  const conflictingNames = new Set<string>();
+  for (const song of songs) {
+    if (typeof song.mmid === "number") songsById.set(song.mmid, songsById.has(song.mmid) ? null : song);
+    if (Array.isArray(song.artistName)) for (const value of song.artistName) {
+      const credit = parsedCredit(value);
+      if (credit && (credit.slug || credit.artistId)) conflictingNames.add(normalizeArtistName(credit.name));
+    }
+  }
   const candidates = unmatched.map(group => {
     const normalized = normalizeArtistName(group.name);
     const base = slugBase(group.name);
     const suffix = hash(normalized).slice(0, 16);
     const slug = base && !reserved.has(base) && bases.get(base) === 1 ? base : `${base || "artist"}-${suffix}`;
+    const links: BackfillSongLink[] = [];
+    for (const ref of group.songs) {
+      const song = ref.mmid === null ? null : songsById.get(ref.mmid);
+      const revision = song?.revision ?? 0;
+      if (!song || ref.mmid === null || !Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(song.artistName)) continue;
+      const credits = song.artistName.map(parsedCredit);
+      if (credits.some(credit => !credit)) continue;
+      const before = credits as SongArtist[];
+      const matching = before.flatMap((credit, index) => normalizeArtistName(credit.name) === normalized ? [index] : []);
+      if (matching.length !== 1 || before[matching[0]].slug || before[matching[0]].artistId) continue;
+      links.push({ mmid: ref.mmid, revision, before, index: matching[0] });
+    }
     const reason = manualReason(group.name) || (reserved.has(slug) ? "Suggested slug is already in use." : undefined)
-      || (group.songs.some(song => song.mmid === null) ? "One or more source song IDs are malformed." : undefined);
-    // Bind to the reviewed evidence. A changed credit set or suggested slug
-    // invalidates this selection and requires a new preview.
-    const key = hash(JSON.stringify([normalized, group.name, slug, group.count, group.songs]));
-    return { key, name: group.name, slug, occurrences: group.count, songs: group.songs, reason };
+      || (conflictingNames.has(normalized) ? "This name also has an existing identity reference." : undefined)
+      || (links.length !== group.songs.length || links.length !== group.count ? "Some song credits need individual review." : undefined)
+      || (links.length > ARTIST_BACKFILL_SONG_LIMIT ? "Too many songs for one safe batch." : undefined);
+    const key = hash(JSON.stringify([normalized, group.name, slug, group.count, group.songs, links]));
+    return { key, name: group.name, slug, songs: group.songs, links, reason };
   });
   return {
     candidates,
@@ -51,45 +74,38 @@ export async function loadArtistBackfill(dependencies: Parameters<typeof loadArt
   return buildArtistBackfillPlan(artists, songs);
 }
 
+export type BackfillSongLink = { mmid: number; revision: number; before: SongArtist[]; index: number };
+export type BackfillCandidate = ReturnType<typeof buildArtistBackfillPlan>["candidates"][number];
 export type ArtistBackfillResult = {
   message: string;
   created: Array<{ name: string; slug: string }>;
-  skipped: number;
-  failed: number;
+  linkedSongs: number;
 };
 
-/** Only explicitly selected, still-valid candidates can create basic profiles.
- *  No song credits/artist song lists are altered in this phase. */
 export async function applyArtistBackfill(dependencies: {
   authorize: () => Promise<{ userId: string }>;
   listArtists: (limit: number) => Promise<AuditArtist[]>;
   listSongs: (limit: number) => Promise<AuditSong[]>;
-  create: (input: { name: string; slug: string }, actor: string) => Promise<unknown>;
-  logFailure: (error: unknown) => void;
+  commit: (candidates: BackfillCandidate[], actor: string) => Promise<void>;
 }, input: { selected: unknown[]; confirmed: boolean }): Promise<ArtistBackfillResult> {
   const principal = await dependencies.authorize();
-  const empty = { created: [], skipped: 0, failed: 0 };
+  const empty = { created: [], linkedSongs: 0 };
   if (!input.confirmed || !input.selected.length || input.selected.length > ARTIST_BACKFILL_BATCH_LIMIT ||
       !input.selected.every((key): key is string => typeof key === "string" && /^[a-f0-9]{64}$/.test(key)) ||
       new Set(input.selected).size !== input.selected.length) {
-    return { ...empty, message: `Confirm and select between 1 and ${ARTIST_BACKFILL_BATCH_LIMIT} distinct candidate profiles.` };
+    return { ...empty, message: "Select and confirm missing artists to create." };
   }
   const plan = await loadArtistBackfill({ ...dependencies, authorize: async () => principal });
   const byKey = new Map(plan.candidates.map(candidate => [candidate.key, candidate]));
-  const result: ArtistBackfillResult = { ...empty, message: "" };
-  for (const key of input.selected) {
-    const candidate = byKey.get(key);
-    if (!candidate || candidate.reason) { result.skipped++; continue; }
-    try {
-      await dependencies.create({ name: candidate.name, slug: candidate.slug }, principal.userId);
-      result.created.push({ name: candidate.name, slug: candidate.slug });
-    } catch (error) {
-      // Another admin may have created the profile/slug since the fresh preview.
-      // Continue independent candidates; a retry requires a refreshed plan.
-      dependencies.logFailure(error);
-      result.failed++;
-    }
-  }
-  result.message = `Created ${result.created.length}; skipped ${result.skipped} stale/manual-review selections; failed ${result.failed}. Refresh the preview before retrying. Song credits are not modified yet.`;
-  return result;
+  const selected = input.selected.map(key => byKey.get(key));
+  if (selected.some(row => !row || row.reason)) return { ...empty, message: "The list changed. Refresh and select again." };
+  const rows = selected as BackfillCandidate[];
+  const linkedSongs = new Set(rows.flatMap(row => row.links.map(link => link.mmid))).size;
+  if (linkedSongs > ARTIST_BACKFILL_SONG_LIMIT) return { ...empty, message: "Select fewer artists to keep the batch within 250 songs." };
+  await dependencies.commit(rows, principal.userId);
+  return {
+    created: rows.map(({ name, slug }) => ({ name, slug })),
+    linkedSongs,
+    message: `Created ${rows.length} artist profiles and linked ${linkedSongs} songs.`,
+  };
 }

@@ -13,7 +13,7 @@ Milestones 1–4 (A1–A9) build an artist identity catalogue, forward/reverse s
 ## Populate existing catalogue safely
 
 1. Admin → Artists → Artist health. Inspect missing profiles, exact/ambiguous credit matches, duplicates, broken slugs and reverse references.
-2. Open Backfill from Artist health. Preview and confirm a bounded batch of missing single-artist identities. No composite or ambiguous credit is guessed. Repeat until the safe candidate count is zero.
+2. Open Missing artists from Artists. Select verified names and create profiles with their song links in one transaction. No composite or ambiguous credit is guessed. Repeat until the ready count is zero.
 3. Review duplicate pairs manually under Merge; select the target carefully. Archive source only after inspecting the exact merge preview. The original artist metadata is retained, source URLs redirect, and only explicit forward song credits are transferred. Research associated with an archived source cannot publish to it.
 4. Run Association repair from Artist health in reviewed batches. Refresh after any stale result. Verify songs now resolve to canonical profiles, and reverse references reflect those songs. The batch guard also checks aggregate reference capacity inside the transaction.
 5. Re-run health and review remaining unresolved or conflicting identities manually. Do not use fuzzy matching to force them. Artist page/catalogue song totals derive from forward credits; historical reverse references alone are not evidence of identity.

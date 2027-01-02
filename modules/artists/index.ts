@@ -12,7 +12,7 @@ export * from "./application/artist-write.error";
 
 export { listArtistsForHealth } from "./infrastructure/artist-health.repository";
 
-export { repairArtistSongReferences } from "./infrastructure/artist-association-repair.repository";
+export { repairArtistSongReferences, createBackfilledArtist } from "./infrastructure/artist-association-repair.repository";
 
 import { listArtistIdentities } from "./infrastructure/artist-identity.repository";
 import { planMinimalArtist } from "./application/artist-identity";
